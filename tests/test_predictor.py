@@ -100,3 +100,14 @@ def test_missing_model_features_are_explicitly_warned():
     issues = validate_racecard([row])
     assert any("official_rating is blank" in issue for issue in issues)
     assert any("days_since_run is blank" in issue for issue in issues)
+
+
+def test_missing_rating_uses_explicit_neutral_fallback_and_is_flagged():
+    rows = [dict(RUNNERS[0], official_rating=""), dict(RUNNERS[1])]
+    result = predict_race(rows)
+    missing = next(row for row in result if row["horse"] == "Top")
+    assert missing["official_rating_missing"] is True
+    assert missing["rating_treatment"] == "Missing — neutral fallback of 80"
+    assert missing["model_score"] == predict_race([dict(RUNNERS[0], official_rating="80")])[0]["model_score"]
+    supplied = next(row for row in result if row["horse"] == "Other")
+    assert supplied["official_rating_missing"] is False
