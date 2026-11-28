@@ -15,6 +15,17 @@ def _race_key(row: dict[str, str]) -> tuple[str, str, str, str, str]:
     )
 
 
+def _has_official_rating(row: dict[str, str]) -> bool:
+    value = (row.get("official_rating") or "").strip()
+    if not value:
+        return False
+    try:
+        number = float(value)
+        return number >= 0 and number != float("inf") and number == number
+    except (TypeError, ValueError):
+        return False
+
+
 def build_report(rows: list[dict[str, str]], issues: list[str]) -> str:
     """Build a report; suppress market edges and EV unless provenance is clean."""
     groups: dict[tuple[str, str, str, str, str], list[dict[str, str]]] = defaultdict(list)
@@ -24,6 +35,9 @@ def build_report(rows: list[dict[str, str]], issues: list[str]) -> str:
     provenance_issues = audit_provenance(rows)
     provenance_ok = not provenance_issues
     all_issues = list(issues) + provenance_issues
+    rated_count = sum(_has_official_rating(row) for row in rows)
+    missing_rating_count = len(rows) - rated_count
+    overall_coverage = (rated_count / len(rows) * 100) if rows else 0.0
 
     lines = [
         "# UK & Ireland Horse Racing — Daily Model Report",
@@ -32,6 +46,8 @@ def build_report(rows: list[dict[str, str]], issues: list[str]) -> str:
         "",
         f"Races processed: {len(groups)}",
         f"Runners processed: {len(rows)}",
+        f"Official-rating coverage: {rated_count}/{len(rows)} ({overall_coverage:.1f}%)",
+        f"Runners with missing official ratings: {missing_rating_count}",
         "",
         "## Data quality",
         "",
@@ -40,6 +56,11 @@ def build_report(rows: list[dict[str, str]], issues: list[str]) -> str:
         lines.extend([f"- WARNING: {issue}" for issue in all_issues])
     else:
         lines.append("- Structural validation and supplied provenance checks passed.")
+    if missing_rating_count:
+        lines.append(
+            f"- OFFICIAL-RATING LIMITATION: {missing_rating_count} runner(s) have no usable rating. "
+            "Their score uses a neutral fallback of 80; this is not a supplied or estimated rating."
+        )
     if provenance_ok:
         lines.append("- Price provenance gate: PASSED. Market comparisons are shown only where the entire field has valid prices.")
     else:
@@ -49,15 +70,23 @@ def build_report(rows: list[dict[str, str]], issues: list[str]) -> str:
     for race_key, runners in sorted(groups.items()):
         first = runners[0]
         race_id = first.get("race_id", "UNKNOWN")
+        race_rated = sum(_has_official_rating(row) for row in runners)
+        race_total = len(runners)
+        race_coverage = race_rated / race_total * 100 if race_total else 0.0
+        coverage_label = "Good" if race_coverage >= 90 else ("Partial" if race_coverage >= 70 else "Low")
         lines.append(f"### {race_id} — {first.get('course', 'Unknown course')} ({first.get('date', 'date unknown')} {first.get('off_time', '')})")
         lines.append("")
-        lines.append("| Rank | Horse | Model win % | Market fair % | Edge (pp) | Model fair odds | Odds | Raw EV % |")
-        lines.append("|---:|---|---:|---:|---:|---:|---:|---:|")
+        lines.append(
+            f"Official-rating coverage: {race_rated}/{race_total} ({race_coverage:.1f}%) — {coverage_label}. "
+            "This is a data-completeness label, not a calibrated confidence rating."
+        )
+        lines.append("")
+        lines.append("| Rank | Horse | Rating data | Model win % | Market fair % | Edge (pp) | Model fair odds | Odds | Raw EV % |")
+        lines.append("|---:|---|---|---:|---:|---:|---:|---:|---:|")
         for rank, item in enumerate(predict_race(runners), start=1):
             odds = item.get("odds_decimal")
             market_probability = item.get("market_probability") if provenance_ok else None
             edge = item.get("probability_edge") if provenance_ok else None
-            # EV is meaningful for this report only with a complete, provenance-checked field.
             ev = item.get("expected_value") if provenance_ok and market_probability is not None else None
             fair_odds = item.get("fair_odds")
             odds_text = f"{float(odds):.2f}" if odds not in (None, "") else "Not supplied"
@@ -67,13 +96,16 @@ def build_report(rows: list[dict[str, str]], issues: list[str]) -> str:
             market_text = f"{float(market_probability) * 100:.1f}%" if market_probability is not None else ("Not verified" if not provenance_ok else "Incomplete book")
             edge_text = f"{float(edge) * 100:+.1f}" if edge is not None else "N/A"
             fair_odds_text = f"{float(fair_odds):.2f}" if fair_odds is not None else "N/A"
-            lines.append(f"| {rank} | {item.get('horse', '')} | {float(item['win_probability']) * 100:.1f}% | {market_text} | {edge_text} | {fair_odds_text} | {odds_text} | {ev_text} |")
+            rating_text = "Missing (fallback 80)" if item.get("official_rating_missing") else str(item.get("official_rating"))
+            lines.append(f"| {rank} | {item.get('horse', '')} | {rating_text} | {float(item['win_probability']) * 100:.1f}% | {market_text} | {edge_text} | {fair_odds_text} | {odds_text} | {ev_text} |")
         lines.append("")
 
     lines.extend([
         "## Interpretation",
         "",
         "- The model currently uses a simple rating-led heuristic with small age/recency adjustments; it is not trained or calibrated.",
+        "- A missing official rating receives a neutral fallback of 80 solely to keep the experimental ranking calculable; it is explicitly labelled and must not be read as the horse's actual rating.",
+        "- Race rating-coverage labels describe completeness only; they are not calibrated prediction-confidence scores.",
         "- Market fair probabilities and model-versus-market edges require a complete field of valid decimal prices and a clean provenance audit for source name, retrieval timestamp, odds source, timezone-aware capture timestamp and pre-off timing.",
         "- Raw EV is suppressed unless the complete field has valid prices and the provenance gate passes. A passing timestamp audit does not independently prove that a provider's licence permits this use.",
         "- Model fair odds are the inverse of the experimental model probability; they are not evidence of an advantage.",
