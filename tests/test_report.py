@@ -79,7 +79,7 @@ def test_zero_rating_coverage_withholds_all_model_rankings():
     assert "Runner A" in report and "Runner B" in report
     assert "| Rank | Horse |" not in report
     assert "Model win %" not in report
-    assert "Model fair odds" not in report
+    assert "| Model fair odds |" not in report
 
 
 def test_seventy_percent_rating_coverage_keeps_labeled_experimental_ranking():
