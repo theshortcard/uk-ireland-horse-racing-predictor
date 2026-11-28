@@ -16,11 +16,18 @@ from zoneinfo import ZoneInfo
 
 SOURCE_NAME = "The Racing API free racecards"
 RACE_TIMEZONE = ZoneInfo("Europe/London")
+MISSING_MARKERS = {"-", "--", "—", "N/A", "NA", "NULL", "NONE"}
 OUTPUT_COLUMNS = [
     "race_id", "date", "course", "country", "off_time", "horse",
     "horse_age", "official_rating", "days_since_run", "odds_decimal",
     "odds_source", "odds_captured_at", "source_name", "retrieved_at",
 ]
+
+
+def _clean_provider_value(value: Any) -> str:
+    """Turn provider missing-value markers into an actual blank, never a guess."""
+    cleaned = "" if value is None else str(value).strip()
+    return "" if cleaned.upper() in MISSING_MARKERS else cleaned
 
 
 def _local_off_time(race: dict[str, Any]) -> str:
@@ -58,6 +65,8 @@ def convert_payload(
         "non_runners_excluded": 0,
         "reserves_excluded": 0,
         "runners_included": 0,
+        "missing_official_ratings": 0,
+        "missing_days_since_run": 0,
     }
 
     for race in races:
@@ -88,17 +97,21 @@ def convert_payload(
                 counts["reserves_excluded"] += 1
                 continue
 
-            horse = str(runner.get("horse", "")).strip()
+            horse = _clean_provider_value(runner.get("horse"))
             if not horse:
                 continue
 
-            last_run = str(runner.get("last_run", "")).strip()
-            age = str(runner.get("age", "")).strip()
-            rating = str(runner.get("ofr", "")).strip()
+            last_run = _clean_provider_value(runner.get("last_run"))
+            age = _clean_provider_value(runner.get("age"))
+            rating = _clean_provider_value(runner.get("ofr"))
+            if not rating:
+                counts["missing_official_ratings"] += 1
+            if not last_run:
+                counts["missing_days_since_run"] += 1
             rows.append({
-                "race_id": str(race.get("race_id", "")).strip(),
-                "date": str(race.get("date", "")).strip(),
-                "course": str(race.get("course", "")).strip(),
+                "race_id": _clean_provider_value(race.get("race_id")),
+                "date": _clean_provider_value(race.get("date")),
+                "course": _clean_provider_value(race.get("course")),
                 "country": region,
                 "off_time": off_time,
                 "horse": horse,
