@@ -12,6 +12,17 @@ def _number(value: str | float | int | None, default: float = 0.0) -> float:
         return default
 
 
+def _has_rating(value: str | float | int | None) -> bool:
+    """Return whether an actual numeric official rating was supplied."""
+    if value is None or str(value).strip().upper() in {"", "-", "--", "—", "N/A", "NA", "NULL", "NONE"}:
+        return False
+    try:
+        number = float(value)
+        return math.isfinite(number) and number >= 0
+    except (TypeError, ValueError):
+        return False
+
+
 def score_runner(row: dict[str, str]) -> float:
     """Create a positive relative score from public racecard-style fields.
 
@@ -53,8 +64,7 @@ def predict_race(rows: list[dict[str, str]]) -> list[dict[str, object]]:
         odds = _number(row.get("odds_decimal"), 0.0)
         ev = probability * odds - 1.0 if odds > 1.0 else None
         market_probability = implied / overround if complete_market and overround else None
-        rating_value = (row.get("official_rating") or "").strip()
-        rating_missing = not rating_value
+        rating_missing = not _has_rating(row.get("official_rating"))
         output.append({
             **row,
             "official_rating_missing": rating_missing,
