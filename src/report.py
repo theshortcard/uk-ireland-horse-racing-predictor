@@ -81,30 +81,42 @@ def build_report(rows: list[dict[str, str]], issues: list[str]) -> str:
             "This is a data-completeness label, not a calibrated confidence rating."
         )
         lines.append("")
-        lines.append("| Rank | Horse | Rating data | Model win % | Market fair % | Edge (pp) | Model fair odds | Odds | Raw EV % |")
-        lines.append("|---:|---|---|---:|---:|---:|---:|---:|---:|")
-        for rank, item in enumerate(predict_race(runners), start=1):
-            odds = item.get("odds_decimal")
-            market_probability = item.get("market_probability") if provenance_ok else None
-            edge = item.get("probability_edge") if provenance_ok else None
-            ev = item.get("expected_value") if provenance_ok and market_probability is not None else None
-            fair_odds = item.get("fair_odds")
-            odds_text = f"{float(odds):.2f}" if odds not in (None, "") else "Not supplied"
-            if odds not in (None, "") and not provenance_ok:
-                odds_text += " (unverified)"
-            ev_text = f"{float(ev) * 100:.1f}%" if ev is not None else "Suppressed"
-            market_text = f"{float(market_probability) * 100:.1f}%" if market_probability is not None else ("Not verified" if not provenance_ok else "Incomplete book")
-            edge_text = f"{float(edge) * 100:+.1f}" if edge is not None else "N/A"
-            fair_odds_text = f"{float(fair_odds):.2f}" if fair_odds is not None else "N/A"
-            rating_text = "Missing (fallback 80)" if item.get("official_rating_missing") else str(item.get("official_rating"))
-            lines.append(f"| {rank} | {item.get('horse', '')} | {rating_text} | {float(item['win_probability']) * 100:.1f}% | {market_text} | {edge_text} | {fair_odds_text} | {odds_text} | {ev_text} |")
+        if race_coverage < 70:
+            lines.append("**INSUFFICIENT DATA — no ranking or win probabilities published.** Official-rating coverage is below the 70% minimum.")
+            lines.append("")
+            lines.append("| Horse | Official rating | Status |")
+            lines.append("|---|---:|---|")
+            for runner in runners:
+                rating = runner.get("official_rating")
+                rating_text = str(rating).strip() if _has_official_rating(runner) else "Missing"
+                status = "Rating supplied" if _has_official_rating(runner) else "No usable rating"
+                lines.append(f"| {runner.get('horse', '')} | {rating_text} | {status} |")
+        else:
+            lines.append("| Rank | Horse | Rating data | Model win % | Market fair % | Edge (pp) | Model fair odds | Odds | Raw EV % |")
+            lines.append("|---:|---|---|---:|---:|---:|---:|---:|---:|")
+            for rank, item in enumerate(predict_race(runners), start=1):
+                odds = item.get("odds_decimal")
+                market_probability = item.get("market_probability") if provenance_ok else None
+                edge = item.get("probability_edge") if provenance_ok else None
+                ev = item.get("expected_value") if provenance_ok and market_probability is not None else None
+                fair_odds = item.get("fair_odds")
+                odds_text = f"{float(odds):.2f}" if odds not in (None, "") else "Not supplied"
+                if odds not in (None, "") and not provenance_ok:
+                    odds_text += " (unverified)"
+                ev_text = f"{float(ev) * 100:.1f}%" if ev is not None else "Suppressed"
+                market_text = f"{float(market_probability) * 100:.1f}%" if market_probability is not None else ("Not verified" if not provenance_ok else "Incomplete book")
+                edge_text = f"{float(edge) * 100:+.1f}" if edge is not None else "N/A"
+                fair_odds_text = f"{float(fair_odds):.2f}" if fair_odds is not None else "N/A"
+                rating_text = "Missing (fallback 80)" if item.get("official_rating_missing") else str(item.get("official_rating"))
+                lines.append(f"| {rank} | {item.get('horse', '')} | {rating_text} | {float(item['win_probability']) * 100:.1f}% | {market_text} | {edge_text} | {fair_odds_text} | {odds_text} | {ev_text} |")
         lines.append("")
 
     lines.extend([
         "## Interpretation",
         "",
         "- The model currently uses a simple rating-led heuristic with small age/recency adjustments; it is not trained or calibrated.",
-        "- A missing official rating receives a neutral fallback of 80 solely to keep the experimental ranking calculable; it is explicitly labelled and must not be read as the horse's actual rating.",
+        "- Races below 70% official-rating coverage are marked INSUFFICIENT DATA; horse rankings, win probabilities and model fair odds are withheld for those races.",
+        "- In races at or above 70% coverage, a missing official rating receives a neutral fallback of 80 solely for the experimental calculation; it is explicitly labelled and must not be read as the horse's actual rating.",
         "- Race rating-coverage labels describe completeness only; they are not calibrated prediction-confidence scores.",
         "- Market fair probabilities and model-versus-market edges require a complete field of valid decimal prices and a clean provenance audit for source name, retrieval timestamp, odds source, timezone-aware capture timestamp and pre-off timing.",
         "- Raw EV is suppressed unless the complete field has valid prices and the provenance gate passes. A passing timestamp audit does not independently prove that a provider's licence permits this use.",
