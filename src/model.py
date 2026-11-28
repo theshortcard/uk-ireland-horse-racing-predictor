@@ -15,9 +15,9 @@ def _number(value: str | float | int | None, default: float = 0.0) -> float:
 def score_runner(row: dict[str, str]) -> float:
     """Create a positive relative score from public racecard-style fields.
 
-    This is a ranking baseline, not a trained or proven betting model.
-    Official rating is the main signal; missing ratings receive a neutral
-    fallback. Recent-run recency is only a small heuristic adjustment.
+    Official rating is the main signal. Missing ratings receive an explicit,
+    neutral fallback of 80; callers/reporting must preserve the missing flag.
+    Recent-run recency is only a small heuristic adjustment.
     """
     rating = _number(row.get("official_rating"), 80.0)
     days = _number(row.get("days_since_run"), 30.0)
@@ -34,11 +34,7 @@ def score_runner(row: dict[str, str]) -> float:
 
 
 def predict_race(rows: list[dict[str, str]]) -> list[dict[str, object]]:
-    """Return normalized model probabilities and market comparisons.
-
-    Market probabilities are normalized only when every runner has a valid
-    decimal price. This avoids comparing the model with an incomplete book.
-    """
+    """Return normalized experimental probabilities and market comparisons."""
     if not rows:
         return []
     scores = [score_runner(row) for row in rows]
@@ -57,8 +53,12 @@ def predict_race(rows: list[dict[str, str]]) -> list[dict[str, object]]:
         odds = _number(row.get("odds_decimal"), 0.0)
         ev = probability * odds - 1.0 if odds > 1.0 else None
         market_probability = implied / overround if complete_market and overround else None
+        rating_value = (row.get("official_rating") or "").strip()
+        rating_missing = not rating_value
         output.append({
             **row,
+            "official_rating_missing": rating_missing,
+            "rating_treatment": "Missing — neutral fallback of 80" if rating_missing else "Supplied",
             "model_score": round(score, 6),
             "win_probability": round(probability, 6),
             "implied_probability": round(implied, 6) if implied is not None else None,
