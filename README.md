@@ -120,9 +120,9 @@ python -m src.import_theracingapi_racecards \
   --metadata data/external/theracingapi/racecards_tomorrow_YYYYMMDDTHHMMSSZ.meta.json \
   --output reports/free_racecard.csv
 
-python -m src.run --input reports/free_racecard.csv --output reports/free_racecard_predictions.md
+python -m src.run --input reports/free_racecard.csv --output reports/free_racecard_predictions.md --allow-validation-warnings
 ```
 
-Replace the timestamped filenames with the matching files from the same fetch. The adapter refuses ambiguous race times or missing/naive retrieval timestamps. With no bookmaker odds, the report can show experimental model rankings/fair odds only; market probabilities, edge and EV remain unavailable. The current baseline is not trained or calibrated.
+Replace the timestamped filenames with the matching files from the same fetch. The adapter refuses ambiguous race times or missing/naive retrieval timestamps. With no bookmaker odds, the report can show experimental model rankings/fair odds only; market probabilities, edge and EV remain unavailable. Missing official ratings are reported as a coverage percentage and labelled per runner; the model uses an explicitly disclosed neutral fallback of 80 only to keep the experimental ranking calculable. Race coverage labels describe data completeness, not calibrated confidence. The current baseline is not trained or calibrated. The workflow already generates the predictor CSV and Markdown report automatically. The `--allow-validation-warnings` flag allows a report to finish while preserving data-quality warnings; it does not bypass the separate price-provenance gate.
 
 **Rights and retention caution:** coverage validation is complete for the sampled dates, but provider permission for long-term retention and historical training use still needs written confirmation. Do not build a permanent archive or train on retained snapshots until that is clarified. Keep raw snapshots out of Git.
