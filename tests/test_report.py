@@ -58,6 +58,6 @@ def test_report_shows_missing_rating_coverage_and_fallback_clearly():
     assert "Official-rating coverage: 1/2 (50.0%)" in report
     assert "Runners with missing official ratings: 1" in report
     assert "OFFICIAL-RATING LIMITATION" in report
-    assert "Rating coverage: 1/2 (50.0%) — Low" in report
+    assert "Official-rating coverage: 1/2 (50.0%) — Low" in report
     assert "Missing (fallback 80)" in report
     assert "not a calibrated confidence rating" in report
