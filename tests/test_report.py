@@ -94,3 +94,19 @@ def test_seventy_percent_rating_coverage_keeps_labeled_experimental_ranking():
     assert "**INSUFFICIENT DATA" not in report
     assert "| Rank | Horse |" in report
     assert "Model win %" in report
+
+
+
+def test_report_discloses_missing_days_since_run_and_neutral_treatment():
+    rows = [
+        {"race_id": "DAYS1", "date": "2026-11-20", "course": "Ascot", "off_time": "13:00", "country": "GB",
+         "horse": f"Runner {i}", "horse_age": "5", "official_rating": "100",
+         "days_since_run": "" if i == 1 else "20", "odds_decimal": ""}
+        for i in range(1, 11)
+    ]
+    report = build_report(rows, [])
+    assert "Runners with missing days-since-run data: 1" in report
+    assert "RECENCY DATA LIMITATION" in report
+    assert "No recent-run bonus or long-absence penalty" in report
+    assert "Days since run" in report
+    assert "Missing (no adjustment)" in report
