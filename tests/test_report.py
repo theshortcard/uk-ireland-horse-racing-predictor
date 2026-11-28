@@ -45,3 +45,19 @@ def test_verified_complete_market_can_show_edge_and_ev():
     assert "Model fair odds" in report
     assert "Incomplete book" not in report
     assert "Suppressed" not in report
+
+
+def test_report_shows_missing_rating_coverage_and_fallback_clearly():
+    rows = [
+        {"race_id": "MISS1", "date": "2026-11-20", "course": "Ascot", "off_time": "13:00", "country": "GB",
+         "horse": "Rated", "horse_age": "5", "official_rating": "100", "odds_decimal": ""},
+        {"race_id": "MISS1", "date": "2026-11-20", "course": "Ascot", "off_time": "13:00", "country": "GB",
+         "horse": "Unrated", "horse_age": "5", "official_rating": "-", "odds_decimal": ""},
+    ]
+    report = build_report(rows, [])
+    assert "Official-rating coverage: 1/2 (50.0%)" in report
+    assert "Runners with missing official ratings: 1" in report
+    assert "OFFICIAL-RATING LIMITATION" in report
+    assert "Rating coverage: 1/2 (50.0%) — Low" in report
+    assert "Missing (fallback 80)" in report
+    assert "not a calibrated confidence rating" in report
