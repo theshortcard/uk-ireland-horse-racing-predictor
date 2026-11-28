@@ -59,5 +59,38 @@ def test_report_shows_missing_rating_coverage_and_fallback_clearly():
     assert "Runners with missing official ratings: 1" in report
     assert "OFFICIAL-RATING LIMITATION" in report
     assert "Official-rating coverage: 1/2 (50.0%) — Low" in report
-    assert "Missing (fallback 80)" in report
+    assert "**INSUFFICIENT DATA" in report
+    assert "| Rank | Horse |" not in report
+    assert "Model win %" not in report
     assert "not a calibrated confidence rating" in report
+
+
+
+def test_zero_rating_coverage_withholds_all_model_rankings():
+    rows = [
+        {"race_id": "ZERO1", "date": "2026-11-20", "course": "Ascot", "off_time": "13:00", "country": "GB",
+         "horse": "Runner A", "horse_age": "5", "official_rating": "", "odds_decimal": ""},
+        {"race_id": "ZERO1", "date": "2026-11-20", "course": "Ascot", "off_time": "13:00", "country": "GB",
+         "horse": "Runner B", "horse_age": "5", "official_rating": "--", "odds_decimal": ""},
+    ]
+    report = build_report(rows, [])
+    assert "Official-rating coverage: 0/2 (0.0%) — Low" in report
+    assert "**INSUFFICIENT DATA" in report
+    assert "Runner A" in report and "Runner B" in report
+    assert "| Rank | Horse |" not in report
+    assert "Model win %" not in report
+    assert "Model fair odds" not in report
+
+
+def test_seventy_percent_rating_coverage_keeps_labeled_experimental_ranking():
+    rows = [
+        {"race_id": "EDGE70", "date": "2026-11-20", "course": "Ascot", "off_time": "13:00", "country": "GB",
+         "horse": f"Runner {i}", "horse_age": "5",
+         "official_rating": "100" if i <= 7 else "", "odds_decimal": ""}
+        for i in range(1, 11)
+    ]
+    report = build_report(rows, [])
+    assert "Official-rating coverage: 7/10 (70.0%) — Partial" in report
+    assert "**INSUFFICIENT DATA" not in report
+    assert "| Rank | Horse |" in report
+    assert "Model win %" in report
