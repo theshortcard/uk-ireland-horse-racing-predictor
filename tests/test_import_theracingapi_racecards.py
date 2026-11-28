@@ -54,8 +54,24 @@ def test_importer_maps_declared_gb_and_ire_runners_without_inventing_odds():
         "non_runners_excluded": 1,
         "reserves_excluded": 1,
         "runners_included": 2,
+        "missing_official_ratings": 0,
+        "missing_days_since_run": 0,
     }
     assert set(rows[0]) == set(OUTPUT_COLUMNS)
+
+
+def test_importer_converts_provider_dash_rating_and_form_to_blank():
+    payload = {"racecards": [{
+        "race_id": "r1", "date": "2026-11-29", "course": "Ascot",
+        "off_dt": "2026-11-29T13:00:00+00:00", "region": "GB",
+        "race_status": "declared",
+        "runners": [{"number": "1", "horse": "Unrated", "age": "5", "ofr": "-", "last_run": "-"}],
+    }]}
+    rows, counts = convert_payload(payload, {"retrieved_at": "2026-11-28T03:56:38Z"})
+    assert rows[0]["official_rating"] == ""
+    assert rows[0]["days_since_run"] == ""
+    assert counts["missing_official_ratings"] == 1
+    assert counts["missing_days_since_run"] == 1
 
 
 def test_importer_rejects_missing_or_naive_retrieval_timestamp():
