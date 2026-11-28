@@ -111,3 +111,23 @@ def test_missing_rating_uses_explicit_neutral_fallback_and_is_flagged():
     assert missing["model_score"] == predict_race([dict(RUNNERS[0], official_rating="80")])[0]["model_score"]
     supplied = next(row for row in result if row["horse"] == "Other")
     assert supplied["official_rating_missing"] is False
+
+
+
+def test_missing_days_since_run_gets_no_recency_bonus_or_penalty():
+    missing = dict(RUNNERS[0], days_since_run="")
+    neutral = dict(RUNNERS[0], days_since_run="60")
+    missing_result = predict_race([missing])[0]
+    neutral_result = predict_race([neutral])[0]
+    assert missing_result["model_score"] == neutral_result["model_score"]
+    assert missing_result["days_since_run_missing"] is True
+    assert missing_result["recency_treatment"] == "No adjustment — days since run missing"
+    assert neutral_result["days_since_run_missing"] is False
+
+
+def test_supplied_recent_and_long_absence_values_keep_existing_adjustments():
+    missing = predict_race([dict(RUNNERS[0], days_since_run="")])[0]["model_score"]
+    recent = predict_race([dict(RUNNERS[0], days_since_run="20")])[0]["model_score"]
+    long_absence = predict_race([dict(RUNNERS[0], days_since_run="150")])[0]["model_score"]
+    assert recent > missing
+    assert long_absence < missing
