@@ -37,6 +37,11 @@ def build_report(rows: list[dict[str, str]], issues: list[str]) -> str:
     all_issues = list(issues) + provenance_issues
     rated_count = sum(_has_official_rating(row) for row in rows)
     missing_rating_count = len(rows) - rated_count
+    missing_days_count = sum(
+        not (row.get("days_since_run") or "").strip()
+        or (row.get("days_since_run") or "").strip().upper() in {"-", "--", "—", "N/A", "NA", "NULL", "NONE"}
+        for row in rows
+    )
     overall_coverage = (rated_count / len(rows) * 100) if rows else 0.0
 
     lines = [
@@ -48,6 +53,7 @@ def build_report(rows: list[dict[str, str]], issues: list[str]) -> str:
         f"Runners processed: {len(rows)}",
         f"Official-rating coverage: {rated_count}/{len(rows)} ({overall_coverage:.1f}%)",
         f"Runners with missing official ratings: {missing_rating_count}",
+        f"Runners with missing days-since-run data: {missing_days_count}",
         "",
         "## Data quality",
         "",
@@ -60,6 +66,11 @@ def build_report(rows: list[dict[str, str]], issues: list[str]) -> str:
         lines.append(
             f"- OFFICIAL-RATING LIMITATION: {missing_rating_count} runner(s) have no usable rating. "
             "Their score uses a neutral fallback of 80; this is not a supplied or estimated rating."
+        )
+    if missing_days_count:
+        lines.append(
+            f"- RECENCY DATA LIMITATION: {missing_days_count} runner(s) have no usable days-since-run value. "
+            "No recent-run bonus or long-absence penalty is applied to those runners."
         )
     if provenance_ok:
         lines.append("- Price provenance gate: PASSED. Market comparisons are shown only where the entire field has valid prices.")
@@ -84,16 +95,21 @@ def build_report(rows: list[dict[str, str]], issues: list[str]) -> str:
         if race_coverage < 70:
             lines.append("**INSUFFICIENT DATA — no ranking or win probabilities published.** Official-rating coverage is below the 70% minimum.")
             lines.append("")
-            lines.append("| Horse | Official rating | Status |")
-            lines.append("|---|---:|---|")
+            lines.append("| Horse | Official rating | Days since run | Status |")
+            lines.append("|---|---:|---:|---|")
             for runner in runners:
                 rating = runner.get("official_rating")
                 rating_text = str(rating).strip() if _has_official_rating(runner) else "Missing"
-                status = "Rating supplied" if _has_official_rating(runner) else "No usable rating"
-                lines.append(f"| {runner.get('horse', '')} | {rating_text} | {status} |")
+                days = (runner.get("days_since_run") or "").strip()
+                days_text = days if days and days.upper() not in {"-", "--", "—", "N/A", "NA", "NULL", "NONE"} else "Missing"
+                status_parts = []
+                status_parts.append("Rating supplied" if _has_official_rating(runner) else "No usable rating")
+                if days_text == "Missing":
+                    status_parts.append("No recency adjustment")
+                lines.append(f"| {runner.get('horse', '')} | {rating_text} | {days_text} | {'; '.join(status_parts)} |")
         else:
-            lines.append("| Rank | Horse | Rating data | Model win % | Market fair % | Edge (pp) | Model fair odds | Odds | Raw EV % |")
-            lines.append("|---:|---|---|---:|---:|---:|---:|---:|---:|")
+            lines.append("| Rank | Horse | Rating data | Days since run | Model win % | Market fair % | Edge (pp) | Model fair odds | Odds | Raw EV % |")
+            lines.append("|---:|---|---|---:|---:|---:|---:|---:|---:|---:|")
             for rank, item in enumerate(predict_race(runners), start=1):
                 odds = item.get("odds_decimal")
                 market_probability = item.get("market_probability") if provenance_ok else None
@@ -108,7 +124,8 @@ def build_report(rows: list[dict[str, str]], issues: list[str]) -> str:
                 edge_text = f"{float(edge) * 100:+.1f}" if edge is not None else "N/A"
                 fair_odds_text = f"{float(fair_odds):.2f}" if fair_odds is not None else "N/A"
                 rating_text = "Missing (fallback 80)" if item.get("official_rating_missing") else str(item.get("official_rating"))
-                lines.append(f"| {rank} | {item.get('horse', '')} | {rating_text} | {float(item['win_probability']) * 100:.1f}% | {market_text} | {edge_text} | {fair_odds_text} | {odds_text} | {ev_text} |")
+                days_text = "Missing (no adjustment)" if item.get("days_since_run_missing") else str(item.get("days_since_run"))
+                lines.append(f"| {rank} | {item.get('horse', '')} | {rating_text} | {days_text} | {float(item['win_probability']) * 100:.1f}% | {market_text} | {edge_text} | {fair_odds_text} | {odds_text} | {ev_text} |")
         lines.append("")
 
     lines.extend([
@@ -117,6 +134,7 @@ def build_report(rows: list[dict[str, str]], issues: list[str]) -> str:
         "- The model currently uses a simple rating-led heuristic with small age/recency adjustments; it is not trained or calibrated.",
         "- Races below 70% official-rating coverage are marked INSUFFICIENT DATA; horse rankings, win probabilities and model fair odds are withheld for those races.",
         "- In races at or above 70% coverage, a missing official rating receives a neutral fallback of 80 solely for the experimental calculation; it is explicitly labelled and must not be read as the horse's actual rating.",
+        "- Missing days-since-run values receive neither the recent-run bonus nor the long-absence penalty; the report labels this neutral treatment explicitly.",
         "- Race rating-coverage labels describe completeness only; they are not calibrated prediction-confidence scores.",
         "- Market fair probabilities and model-versus-market edges require a complete field of valid decimal prices and a clean provenance audit for source name, retrieval timestamp, odds source, timezone-aware capture timestamp and pre-off timing.",
         "- Raw EV is suppressed unless the complete field has valid prices and the provenance gate passes. A passing timestamp audit does not independently prove that a provider's licence permits this use.",
