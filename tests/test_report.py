@@ -128,5 +128,5 @@ def test_report_adds_manual_checklist_for_every_missing_rating():
     assert "1 in races with no published rating band and 1 in races with a rating band" in report
     assert "| 2026-11-20 | Ascot | 13:00 | GB | Chase | 0-100 | Missing One | Check feed/source |" in report
     assert "| 2026-11-20 | Fairyhouse | 14:00 | IRE | Hurdle | None supplied | Missing Two | Optional lookup |" in report
-    assert "Rated Runner" not in report.split("## Manual official-rating checks", 1)[1].split("## Race predictions", 1)[0]
+    assert "Rated Runner" not in report.split("## Official-rating checks", 1)[1].split("## Race predictions", 1)[0]
     assert "Do not treat any blank as zero" in report
