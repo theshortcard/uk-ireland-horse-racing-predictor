@@ -76,6 +76,27 @@ def build_report(rows: list[dict[str, str]], issues: list[str]) -> str:
         lines.append("- Price provenance gate: PASSED. Market comparisons are shown only where the entire field has valid prices.")
     else:
         lines.append("- PRICE PROVENANCE GATE: BLOCKED. Market fair probabilities, probability edges and raw EV are suppressed.")
+    # A compact manual-check list helps the user verify missing ratings without
+    # copying or importing third-party rating databases into this public repo.
+    missing_rating_rows = [row for row in rows if not _has_official_rating(row)]
+    if missing_rating_rows:
+        lines.extend([
+            "",
+            "## Manual official-rating checks",
+            "",
+            f"{len(missing_rating_rows)} runner(s) have no usable official rating in the free racecard feed. Check these individually against an authorised source; do not treat a blank as zero or use an assumed rating.",
+            "",
+            "| Date | Course | Off time | Country | Horse | Check |",
+            "|---|---|---:|---|---|---|",
+        ])
+        for row in sorted(missing_rating_rows, key=lambda item: _race_key(item) + ((item.get("horse") or "").casefold(),)):
+            safe_horse = (row.get("horse") or "Unknown").replace("|", "\\\\|")
+            safe_course = (row.get("course") or "Unknown").replace("|", "\\\\|")
+            lines.append(
+                f"| {row.get('date', '')} | {safe_course} | {row.get('off_time', '')} | "
+                f"{row.get('country', '')} | {safe_horse} | Verify manually |"
+            )
+
     lines.extend(["", "## Race predictions", ""])
 
     for race_key, runners in sorted(groups.items()):
