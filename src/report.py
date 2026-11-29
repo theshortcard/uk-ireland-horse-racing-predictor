@@ -76,25 +76,34 @@ def build_report(rows: list[dict[str, str]], issues: list[str]) -> str:
         lines.append("- Price provenance gate: PASSED. Market comparisons are shown only where the entire field has valid prices.")
     else:
         lines.append("- PRICE PROVENANCE GATE: BLOCKED. Market fair probabilities, probability edges and raw EV are suppressed.")
-    # A compact manual-check list helps the user verify missing ratings without
-    # copying or importing third-party rating databases into this public repo.
+    # Separate missing marks in unbanded/non-handicap races from gaps in
+    # handicap races. A blank in a non-handicap is not automatically a feed error.
     missing_rating_rows = [row for row in rows if not _has_official_rating(row)]
     if missing_rating_rows:
+        unbanded_missing = sum(not (row.get("rating_band") or "").strip() for row in missing_rating_rows)
+        banded_missing = len(missing_rating_rows) - unbanded_missing
         lines.extend([
             "",
-            "## Manual official-rating checks",
+            "## Official-rating checks",
             "",
-            f"{len(missing_rating_rows)} runner(s) have no usable official rating in the free racecard feed. Check these individually against an authorised source; do not treat a blank as zero or use an assumed rating.",
+            f"{len(missing_rating_rows)} runner(s) have no usable official rating in the free racecard feed: "
+            f"{unbanded_missing} in races with no published rating band and {banded_missing} in races with a rating band.",
             "",
-            "| Date | Course | Off time | Country | Horse | Check |",
-            "|---|---|---:|---|---|---|",
+            "A blank rating in a race with no rating band is common in non-handicap races and does not by itself prove a feed error or that a BHA handicap mark exists. Check only where useful. "
+            "A blank in a race with a rating band is a higher-priority item to verify. Do not treat any blank as zero or use an assumed rating.",
+            "",
+            "| Date | Course | Off time | Country | Race type | Rating band | Horse | Check |",
+            "|---|---|---:|---|---|---|---|---|",
         ])
         for row in sorted(missing_rating_rows, key=lambda item: _race_key(item) + ((item.get("horse") or "").casefold(),)):
             safe_horse = (row.get("horse") or "Unknown").replace("|", "\\\\|")
             safe_course = (row.get("course") or "Unknown").replace("|", "\\\\|")
+            race_type = (row.get("race_type") or "Unknown").replace("|", "\\\\|")
+            rating_band = (row.get("rating_band") or "None supplied").replace("|", "\\\\|")
+            check = "Check feed/source" if rating_band != "None supplied" else "Optional lookup"
             lines.append(
                 f"| {row.get('date', '')} | {safe_course} | {row.get('off_time', '')} | "
-                f"{row.get('country', '')} | {safe_horse} | Verify manually |"
+                f"{row.get('country', '')} | {race_type} | {rating_band} | {safe_horse} | {check} |"
             )
 
     lines.extend(["", "## Race predictions", ""])
