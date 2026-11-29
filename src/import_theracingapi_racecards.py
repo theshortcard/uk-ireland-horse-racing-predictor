@@ -18,7 +18,7 @@ SOURCE_NAME = "The Racing API free racecards"
 RACE_TIMEZONE = ZoneInfo("Europe/London")
 MISSING_MARKERS = {"-", "--", "—", "N/A", "NA", "NULL", "NONE"}
 OUTPUT_COLUMNS = [
-    "race_id", "date", "course", "country", "off_time", "horse",
+    "race_id", "date", "course", "country", "off_time", "race_type", "rating_band", "horse",
     "horse_age", "official_rating", "days_since_run", "odds_decimal",
     "odds_source", "odds_captured_at", "source_name", "retrieved_at",
 ]
@@ -114,6 +114,8 @@ def convert_payload(
                 "course": _clean_provider_value(race.get("course")),
                 "country": region,
                 "off_time": off_time,
+                "race_type": _clean_provider_value(race.get("type")),
+                "rating_band": _clean_provider_value(race.get("rating_band")),
                 "horse": horse,
                 "horse_age": age,
                 "official_rating": rating,
