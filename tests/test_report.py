@@ -118,14 +118,15 @@ def test_report_adds_manual_checklist_for_every_missing_rating():
         {"race_id": "CHECK1", "date": "2026-11-20", "course": "Ascot", "off_time": "13:00", "country": "GB",
          "horse": "Rated Runner", "horse_age": "5", "official_rating": "100", "odds_decimal": ""},
         {"race_id": "CHECK1", "date": "2026-11-20", "course": "Ascot", "off_time": "13:00", "country": "GB",
-         "horse": "Missing One", "horse_age": "5", "official_rating": "", "odds_decimal": ""},
+         "horse": "Missing One", "horse_age": "5", "official_rating": "", "rating_band": "0-100", "race_type": "Chase", "odds_decimal": ""},
         {"race_id": "CHECK2", "date": "2026-11-20", "course": "Fairyhouse", "off_time": "14:00", "country": "IRE",
-         "horse": "Missing Two", "horse_age": "6", "official_rating": "--", "odds_decimal": ""},
+         "horse": "Missing Two", "horse_age": "6", "official_rating": "--", "rating_band": "", "race_type": "Hurdle", "odds_decimal": ""},
     ]
     report = build_report(rows, [])
-    assert "## Manual official-rating checks" in report
+    assert "## Official-rating checks" in report
     assert "2 runner(s) have no usable official rating" in report
-    assert "| 2026-11-20 | Ascot | 13:00 | GB | Missing One | Verify manually |" in report
-    assert "| 2026-11-20 | Fairyhouse | 14:00 | IRE | Missing Two | Verify manually |" in report
+    assert "1 in races with no published rating band and 1 in races with a rating band" in report
+    assert "| 2026-11-20 | Ascot | 13:00 | GB | Chase | 0-100 | Missing One | Check feed/source |" in report
+    assert "| 2026-11-20 | Fairyhouse | 14:00 | IRE | Hurdle | None supplied | Missing Two | Optional lookup |" in report
     assert "Rated Runner" not in report.split("## Manual official-rating checks", 1)[1].split("## Race predictions", 1)[0]
-    assert "do not treat a blank as zero" in report
+    assert "Do not treat any blank as zero" in report
