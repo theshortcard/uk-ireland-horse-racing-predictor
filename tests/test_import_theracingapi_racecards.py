@@ -7,7 +7,7 @@ def test_importer_maps_declared_gb_and_ire_runners_without_inventing_odds():
             {
                 "race_id": "gb-1", "date": "2026-11-29", "course": "Carlisle",
                 "off_time": "2:43", "off_dt": "2026-11-29T14:43:00+00:00",
-                "region": "GB", "race_status": "declared",
+                "region": "GB", "race_status": "declared", "type": "Chase", "rating_band": "0-100",
                 "runners": [
                     {"number": "1", "horse": "Runner A", "age": "6", "ofr": "105", "last_run": "23"},
                     {"number": "NR", "horse": "Non Runner", "age": "7", "ofr": "94", "last_run": "13"},
@@ -17,7 +17,7 @@ def test_importer_maps_declared_gb_and_ire_runners_without_inventing_odds():
             {
                 "race_id": "ire-1", "date": "2026-11-29", "course": "Fairyhouse",
                 "off_time": "1:00", "off_dt": "2026-11-29T13:00:00+00:00",
-                "region": "IRE", "race_status": "declared",
+                "region": "IRE", "race_status": "declared", "type": "Hurdle", "rating_band": "0-120",
                 "runners": [
                     {"number": "1", "horse": "Runner B", "age": "8", "ofr": "120", "last_run": "40"},
                 ],
@@ -39,6 +39,8 @@ def test_importer_maps_declared_gb_and_ire_runners_without_inventing_odds():
     assert rows[0]["country"] == "GB"
     assert rows[1]["country"] == "IRE"
     assert rows[0]["off_time"] == "14:43"
+    assert rows[0]["race_type"] == "Chase"
+    assert rows[0]["rating_band"] == "0-100"
     assert rows[0]["official_rating"] == "105"
     assert rows[0]["days_since_run"] == "23"
     assert rows[0]["odds_decimal"] == ""
