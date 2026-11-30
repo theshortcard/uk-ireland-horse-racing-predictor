@@ -1,0 +1,31 @@
+name: APIHorseRacing yesterday results test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fetch-yesterday-results:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Fetch one yesterday-results snapshot
+        env:
+          AHR_API_KEY: ${{ secrets.AHR_API_KEY }}
+        run: |
+          python -m src.fetch_results_api --output-dir data/external/apihorseracing
+      - name: Upload raw response and provenance sidecar
+        if: success()
+        uses: actions/upload-artifact@v6
+        with:
+          name: apihorseracing-yesterday-results
+          path: |
+            data/external/apihorseracing/results_yesterday_*.json
+            data/external/apihorseracing/results_yesterday_*.meta.json
+          if-no-files-found: error
+          retention-days: 1
