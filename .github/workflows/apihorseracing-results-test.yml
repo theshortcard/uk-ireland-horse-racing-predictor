@@ -16,10 +16,16 @@ jobs:
           python-version: "3.12"
       - name: Fetch yesterday index and detailed GB/IRE results
         env:
-          AHR_API_KEY: ${{ secrets.AHR_API_KEY }}
+          AHR_API_KEY: \${{ secrets.AHR_API_KEY }}
         run: |
           python -m src.fetch_results_api --output-dir data/external/apihorseracing
-      - name: Upload raw responses and provenance
+      - name: Convert results to conservative staging CSV
+        run: |
+          python -m src.import_api_results --input-dir data/external/apihorseracing --output data/staging/apihorseracing_results.csv
+      - name: Audit staged result records
+        run: |
+          python -m src.validate_staged_results --input data/staging/apihorseracing_results.csv --output reports/apihorseracing_results_audit.json
+      - name: Upload raw responses, staging data and audit
         if: success()
         uses: actions/upload-artifact@v6
         with:
@@ -29,5 +35,7 @@ jobs:
             data/external/apihorseracing/results_yesterday_*.meta.json
             data/external/apihorseracing/race_result_*.json
             data/external/apihorseracing/race_results_manifest.json
+            data/staging/apihorseracing_results.csv
+            reports/apihorseracing_results_audit.json
           if-no-files-found: error
           retention-days: 1
