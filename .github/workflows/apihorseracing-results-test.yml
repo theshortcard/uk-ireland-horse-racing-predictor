@@ -16,7 +16,7 @@ jobs:
           python-version: "3.12"
       - name: Fetch yesterday index and detailed GB/IRE results
         env:
-          AHR_API_KEY: \${{ secrets.AHR_API_KEY }}
+          AHR_API_KEY: ${{ secrets.AHR_API_KEY }}
         run: |
           python -m src.fetch_results_api --output-dir data/external/apihorseracing
       - name: Convert results to conservative staging CSV
