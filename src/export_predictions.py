@@ -29,13 +29,18 @@ def export_predictions(rows: list[dict[str, str]]) -> list[dict[str, object]]:
     output: list[dict[str, object]] = []
     for key, runners in sorted(groups.items()):
         coverage = sum(has_rating(row) for row in runners) / len(runners) if runners else 0.0
-        if coverage < 0.70:
+        if len(runners) < 2 or coverage < 0.70:
+            reason = (
+                "Fewer than two declared runners"
+                if len(runners) < 2
+                else "Official-rating coverage below 70%"
+            )
             for row in runners:
                 output.append({
                     **row, "official_rating_coverage_pct": round(coverage * 100, 2),
                     "rank": "", "model_score": "", "model_win_probability": "",
                     "model_fair_odds": "", "prediction_status": "WITHHELD",
-                    "withheld_reason": "Official-rating coverage below 70%",
+                    "withheld_reason": reason,
                 })
             continue
 
