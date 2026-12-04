@@ -45,7 +45,12 @@ jobs:
             --input "reports/free-racecard-${{ inputs.day }}.csv" \
             --output "reports/free-racecard-predictions-${{ inputs.day }}.md" \
             --allow-validation-warnings
-      - name: Upload snapshot, audit, and prediction report
+      - name: Export all runner-level experimental probabilities
+        run: |
+          python -m src.export_predictions \
+            --input "reports/free-racecard-${{ inputs.day }}.csv" \
+            --output "reports/free-racecard-runner-probabilities-${{ inputs.day }}.csv"
+      - name: Upload snapshot, audit, report, and runner probabilities
         if: always()
         uses: actions/upload-artifact@v6
         with:
@@ -55,5 +60,6 @@ jobs:
             reports/free-racecard-audit-${{ inputs.day }}.json
             reports/free-racecard-${{ inputs.day }}.csv
             reports/free-racecard-predictions-${{ inputs.day }}.md
+            reports/free-racecard-runner-probabilities-${{ inputs.day }}.csv
           if-no-files-found: error
           retention-days: 1
