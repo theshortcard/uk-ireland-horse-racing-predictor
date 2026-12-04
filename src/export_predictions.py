@@ -61,11 +61,9 @@ def main() -> int:
     args = parser.parse_args()
     rows = read_racecard(args.input)
     exported = export_predictions(rows)
-    fields = list(rows[0].keys()) + [
-        "official_rating_coverage_pct", "rank", "model_score",
-        "model_win_probability", "model_fair_odds", "prediction_status",
-        "withheld_reason",
-    ] if rows else [
+    fields = list(dict.fromkeys(
+        field for row in exported for field in row.keys()
+    )) if exported else [
         "official_rating_coverage_pct", "rank", "model_score",
         "model_win_probability", "model_fair_odds", "prediction_status",
         "withheld_reason",
