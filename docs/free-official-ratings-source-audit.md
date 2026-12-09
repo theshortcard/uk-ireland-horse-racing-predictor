@@ -15,14 +15,17 @@ Investigate legitimate, zero-subscription sources that could supplement missing 
 - The page provides free Excel exports for the full ratings list, weekly rating changes, and latest performance figures.
 - The database distinguishes Flat, AWT, Chase, and Hurdle ratings.
 - BHA FAQ says the weekly ratings update reflects performances from the previous Sunday to Saturday.
-- This is the strongest candidate for a GB supplement, subject to checking the export schema and permitted automated retrieval/reuse.
+- The full-list export is exposed by the page through a signed download endpoint under `api09.horseracing.software/bha/v1/ratings/csv/ratings`; the page generates an expiring signature. This is not yet a stable, verified automation interface, and the actual spreadsheet/CSV schema has not been inspected.
+- BHA website terms say pages are free to access and permit downloading extracts for personal use, but reserve intellectual property rights, prohibit modifying downloaded material, and prohibit automated extraction for commercial purposes. Those terms do not clearly grant permission for this project to automate, transform, retain, or redistribute the ratings data. Obtain clarification/permission before building a recurring automated import or modifying/repackaging the data.
+- This is the strongest candidate for a GB supplement, but the data-use and automation position must be resolved first.
 
 ### Ireland — Irish Horseracing Regulatory Board (IHRB)
 
 - Official handicap ratings landing page: https://www.ihrb.ie/handicap-ratings
 - The page links separate full Flat Handicap Ratings and full National Hunt Handicap Ratings, plus weekly Flat and National Hunt rating amendments.
-- The landing page confirms the official lists exist. The linked HRI-RAS pages were not readable through the research browser, so the actual file format, update cadence, and automated-use terms remain unverified.
-- This is the strongest candidate for an Irish supplement, subject to checking file formats and terms.
+- The links resolve to https://www.hri-ras.ie/full-flat-ratings and https://www.hri-ras.ie/full-nh-ratings. The research browser could not retrieve either linked page, so the actual file format, update cadence, and automated-use terms remain unverified.
+- The IHRB page displays a general copyright reservation. No explicit data-reuse licence for these rating files has been verified.
+- This is the strongest candidate for an Irish supplement, subject to obtaining the files/terms and confirming permitted use.
 
 ### Optional independent ratings — Horse Racing Form
 
@@ -38,13 +41,14 @@ Investigate legitimate, zero-subscription sources that could supplement missing 
 3. Never collapse Flat, AW, Chase, and Hurdle marks into one undifferentiated official rating.
 4. Match conservatively. A name-only fuzzy match is not enough to overwrite or populate an official mark; require a unique normalized horse match and suitable code/region context. Preserve ambiguous and missing values as blank.
 5. Do not use a rating published after the target race date in historical backtests. Prevent future-data leakage by using the rating snapshot effective at the time of the prediction.
-6. Do not bypass access controls, scrape pages contrary to terms, or commit raw third-party files to the public repository.
+6. Do not bypass access controls, automate downloads, transform, or redistribute third-party data until the relevant rights holder confirms the permitted use. Do not commit raw third-party files to the public repository.
 7. Keep the existing 70% official-rating coverage gate unchanged until a properly sourced, timestamped supplement has been validated.
 8. No odds are created by this work; EV remains disabled without verified pre-race prices.
 
 ## Next validation steps
 
-- Obtain one BHA full-list export and inspect its columns, code distinctions, effective date, and terms.
-- Inspect the IHRB full Flat and National Hunt files and weekly amendment files; establish formats and terms.
+- Ask BHA whether personal, non-commercial, private use permits a scheduled download and transformation of the full ratings export for a private predictor, and whether retention of timestamped snapshots is permitted.
+- Ask IHRB/HRI-RAS for the full Flat and National Hunt file formats, update cadence, and permission for private automated retrieval, parsing, and retention.
+- Once permission and files are available, inspect columns, code distinctions, effective dates, and terms.
 - Compare both official sources against a small, manually selected sample of runners from archived GB/IRE cards, recording exact matches, ambiguous names, code mismatches, and coverage gained.
 - Only then implement a controlled import adapter and tests. Do not make extra provider API calls for this audit.
