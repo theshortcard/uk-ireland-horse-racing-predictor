@@ -286,7 +286,7 @@ def write_missing_rating_report(counts: dict[str, Any], output_path: str | Path)
         "- Check provider data and race conditions before drawing conclusions. Do not substitute inferred ratings.",
         "",
     ])
-    destination.write_text("\\n".join(lines), encoding="utf-8")
+    destination.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def main() -> int:
