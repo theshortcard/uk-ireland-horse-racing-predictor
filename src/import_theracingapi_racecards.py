@@ -40,6 +40,22 @@ def _has_usable_official_rating(value: str) -> bool:
         return False
 
 
+def _classify_missing_rating(race: dict[str, Any], runner: dict[str, Any]) -> str:
+    """Classify a missing OR for audit only; never estimate or fill a rating."""
+    race_name = _clean_provider_value(race.get("race_name")).casefold()
+    expected_terms = (
+        "novice", "maiden", "juvenile", "national hunt flat", "nh flat", "bumper"
+    )
+    if any(term in race_name for term in expected_terms):
+        return "likely_expected_race_conditions"
+
+    last_run = _clean_provider_value(runner.get("last_run"))
+    form = _clean_provider_value(runner.get("form"))
+    if not last_run and not form:
+        return "possible_debutant_no_form_data"
+    return "needs_review_unrated_outside_recognised_conditions"
+
+
 def _local_off_time(race: dict[str, Any]) -> str:
     raw = str(race.get("off_dt", "")).strip()
     if not raw:
@@ -79,6 +95,12 @@ def convert_payload(
         "missing_days_since_run": 0,
         "rating_coverage_by_race": [],
         "rating_coverage_by_region_and_race_type": {},
+        "missing_rating_classification": {
+            "likely_expected_race_conditions": 0,
+            "possible_debutant_no_form_data": 0,
+            "needs_review_unrated_outside_recognised_conditions": 0,
+        },
+        "missing_rating_review_rows": [],
     }
     grouped_rating_counts: dict[tuple[str, str, str], dict[str, int]] = {}
 
@@ -122,6 +144,18 @@ def convert_payload(
             if not _has_usable_official_rating(rating):
                 rating = ""
                 counts["missing_official_ratings"] += 1
+                classification = _classify_missing_rating(race, runner)
+                counts["missing_rating_classification"][classification] += 1
+                counts["missing_rating_review_rows"].append({
+                    "race_id": _clean_provider_value(race.get("race_id")),
+                    "date": _clean_provider_value(race.get("date")),
+                    "course": _clean_provider_value(race.get("course")),
+                    "race_name": _clean_provider_value(race.get("race_name")),
+                    "horse": horse,
+                    "classification": classification,
+                    "last_run_present": bool(last_run),
+                    "form_present": bool(_clean_provider_value(runner.get("form"))),
+                })
             else:
                 race_runners_rated += 1
             race_runners_seen += 1
