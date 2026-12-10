@@ -225,6 +225,70 @@ def write_csv(rows: list[dict[str, str]], output_path: str | Path) -> None:
         writer.writerows(rows)
 
 
+def write_missing_rating_report(counts: dict[str, Any], output_path: str | Path) -> None:
+    """Write a human-readable audit of missing ratings; never estimate ratings."""
+    destination = Path(output_path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    classifications = counts.get("missing_rating_classification", {})
+    labels = {
+        "likely_expected_race_conditions": "Likely expected from race conditions",
+        "possible_debutant_no_form_data": "Possible debutant / no form data",
+        "needs_review_unrated_outside_recognised_conditions": "Needs review: unrated outside recognised conditions",
+    }
+    lines = [
+        "# Missing official ratings audit",
+        "",
+        "> Audit classifications are heuristic review flags only. They do not confirm why a rating is absent.",
+        "> Official ratings remain blank; no ratings are estimated or filled.",
+        "",
+        f"- Active runners: {counts.get('runners_included', 0)}",
+        f"- Runners with missing official ratings: {counts.get('missing_official_ratings', 0)}",
+        "",
+        "## Summary",
+        "",
+        "| Classification | Runners |",
+        "|---|---:|",
+    ]
+    for key, label in labels.items():
+        lines.append(f"| {label} | {int(classifications.get(key, 0))} |")
+
+    rows = counts.get("missing_rating_review_rows", [])
+    lines.extend(["", "## Runner-level details", ""])
+    if not rows:
+        lines.append("No missing official ratings were found in this snapshot.")
+    else:
+        lines.extend([
+            "| Date | Course | Off time | Race | Horse | Classification | Last run data | Form data |",
+            "|---|---|---:|---|---|---|---|---|",
+        ])
+        race_times = {
+            (race.get("race_id", ""), race.get("date", ""), race.get("course", "")): race.get("off_time", "")
+            for race in counts.get("rating_coverage_by_race", [])
+        }
+        for row in rows:
+            key = (row.get("race_id", ""), row.get("date", ""), row.get("course", ""))
+            values = [
+                row.get("date", ""), row.get("course", ""), race_times.get(key, ""),
+                row.get("race_name", ""), row.get("horse", ""),
+                labels.get(row.get("classification", ""), row.get("classification", "")),
+                "Yes" if row.get("last_run_present") else "No",
+                "Yes" if row.get("form_present") else "No",
+            ]
+            escaped = [str(value).replace("|", "\\|").replace("\\n", " ") for value in values]
+            lines.append("| " + " | ".join(escaped) + " |")
+    lines.extend([
+        "",
+        "## Interpretation",
+        "",
+        "- “Likely expected” is based only on recognised novice, maiden, juvenile or National Hunt Flat/bumper wording in the race name.",
+        "- “Possible debutant” means both last-run and form fields were absent in the feed; it is not proof the horse has never raced.",
+        "- “Needs review” means the feed supplied some previous-run/form evidence but no usable official rating, outside the recognised race-name terms.",
+        "- Check provider data and race conditions before drawing conclusions. Do not substitute inferred ratings.",
+        "",
+    ])
+    destination.write_text("\\n".join(lines), encoding="utf-8")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Convert one raw Racing API free racecard snapshot to predictor CSV."
@@ -232,12 +296,16 @@ def main() -> int:
     parser.add_argument("--snapshot", required=True, help="Raw racecards JSON snapshot")
     parser.add_argument("--metadata", required=True, help="Matching credential-free metadata JSON")
     parser.add_argument("--output", required=True, help="Output CSV path")
+    parser.add_argument("--missing-ratings-report", help="Optional Markdown audit report path")
     args = parser.parse_args()
 
     payload = json.loads(Path(args.snapshot).read_text(encoding="utf-8"))
     metadata = json.loads(Path(args.metadata).read_text(encoding="utf-8"))
     rows, counts = convert_payload(payload, metadata)
     write_csv(rows, args.output)
+    if args.missing_ratings_report:
+        write_missing_rating_report(counts, args.missing_ratings_report)
+        print(f"Wrote missing-ratings audit to {args.missing_ratings_report}")
 
     print(json.dumps(counts, indent=2))
     print(f"Wrote {len(rows)} active runner rows to {args.output}")
