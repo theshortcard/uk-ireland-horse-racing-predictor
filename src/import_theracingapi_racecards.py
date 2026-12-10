@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -30,6 +31,15 @@ def _clean_provider_value(value: Any) -> str:
     return "" if cleaned.upper() in MISSING_MARKERS else cleaned
 
 
+def _has_usable_official_rating(value: str) -> bool:
+    """Match the model's definition: finite, numeric and non-negative."""
+    try:
+        number = float(value)
+        return math.isfinite(number) and number >= 0
+    except (TypeError, ValueError):
+        return False
+
+
 def _local_off_time(race: dict[str, Any]) -> str:
     raw = str(race.get("off_dt", "")).strip()
     if not raw:
@@ -42,7 +52,7 @@ def _local_off_time(race: dict[str, Any]) -> str:
 
 def convert_payload(
     payload: dict[str, Any], metadata: dict[str, Any]
-) -> tuple[list[dict[str, str]], dict[str, int]]:
+) -> tuple[list[dict[str, str]], dict[str, Any]]:
     """Return normalized active-runner CSV rows and import counts."""
     races = payload.get("racecards")
     if not isinstance(races, list):
@@ -67,7 +77,10 @@ def convert_payload(
         "runners_included": 0,
         "missing_official_ratings": 0,
         "missing_days_since_run": 0,
+        "rating_coverage_by_race": [],
+        "rating_coverage_by_region_and_race_type": {},
     }
+    grouped_rating_counts: dict[tuple[str, str, str], dict[str, int]] = {}
 
     for race in races:
         if str(race.get("race_status", "")).strip().lower() != "declared":
@@ -85,6 +98,8 @@ def convert_payload(
         if not isinstance(runners, list):
             runners = []
 
+        race_runners_seen = 0
+        race_runners_rated = 0
         for runner in runners:
             counts["runner_objects_seen"] += 1
             if not isinstance(runner, dict):
@@ -104,8 +119,12 @@ def convert_payload(
             last_run = _clean_provider_value(runner.get("last_run"))
             age = _clean_provider_value(runner.get("age"))
             rating = _clean_provider_value(runner.get("ofr"))
-            if not rating:
+            if not _has_usable_official_rating(rating):
+                rating = ""
                 counts["missing_official_ratings"] += 1
+            else:
+                race_runners_rated += 1
+            race_runners_seen += 1
             if not last_run:
                 counts["missing_days_since_run"] += 1
             rows.append({
@@ -128,6 +147,38 @@ def convert_payload(
             })
             counts["runners_included"] += 1
 
+        race_missing = race_runners_seen - race_runners_rated
+        race_coverage = (race_runners_rated / race_runners_seen * 100) if race_runners_seen else 0.0
+        race_type = _clean_provider_value(race.get("type")) or "UNKNOWN"
+        rating_band = _clean_provider_value(race.get("rating_band")) or "UNBANDED"
+        race_summary = {
+            "race_id": _clean_provider_value(race.get("race_id")),
+            "date": _clean_provider_value(race.get("date")),
+            "course": _clean_provider_value(race.get("course")),
+            "off_time": off_time,
+            "region": region,
+            "race_type": race_type,
+            "rating_band": rating_band,
+            "runners_included": race_runners_seen,
+            "rated_runners": race_runners_rated,
+            "missing_ratings": race_missing,
+            "rating_coverage_pct": round(race_coverage, 2),
+        }
+        counts["rating_coverage_by_race"].append(race_summary)
+        group_key = (region, race_type, rating_band)
+        group = grouped_rating_counts.setdefault(group_key, {"runners": 0, "rated": 0})
+        group["runners"] += race_runners_seen
+        group["rated"] += race_runners_rated
+
+    counts["rating_coverage_by_region_and_race_type"] = {
+        " | ".join(key): {
+            "runners": value["runners"],
+            "rated_runners": value["rated"],
+            "missing_ratings": value["runners"] - value["rated"],
+            "rating_coverage_pct": round(value["rated"] / value["runners"] * 100, 2) if value["runners"] else 0.0,
+        }
+        for key, value in sorted(grouped_rating_counts.items())
+    }
     return rows, counts
 
 
