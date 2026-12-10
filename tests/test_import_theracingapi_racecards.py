@@ -131,3 +131,40 @@ def test_importer_counts_only_finite_nonnegative_numeric_official_ratings():
     assert counts["rating_coverage_by_race"][0]["rated_runners"] == 1
     assert counts["rating_coverage_by_race"][0]["rating_coverage_pct"] == 20.0
     assert counts["rating_coverage_by_region_and_race_type"]["GB | Flat | 0-90"]["rating_coverage_pct"] == 20.0
+
+
+def test_missing_rating_audit_separates_expected_conditions_from_review_cases():
+    payload = {"racecards": [{
+        "race_id": "r3", "date": "2026-12-11", "course": "Bangor",
+        "race_name": "Novices' Hurdle", "off_dt": "2026-12-11T12:00:00+00:00",
+        "region": "GB", "race_status": "declared", "type": "Hurdle",
+        "runners": [
+            {"number": "1", "horse": "Unrated Novice", "ofr": "-", "last_run": "25", "form": "34"},
+        ],
+    }, {
+        "race_id": "r4", "date": "2026-12-11", "course": "Ascot",
+        "race_name": "Handicap Stakes", "off_dt": "2026-12-11T13:00:00+00:00",
+        "region": "GB", "race_status": "declared", "type": "Flat",
+        "rating_band": "0-90",
+        "runners": [
+            {"number": "1", "horse": "Unrated Established", "ofr": "-", "last_run": "12", "form": "123"},
+            {"number": "2", "horse": "Possible Debutant", "ofr": "-", "last_run": "-", "form": "-"},
+        ],
+    }]}
+
+    rows, counts = convert_payload(payload, {"retrieved_at": "2026-12-10T16:00:00Z"})
+
+    assert len(rows) == 3
+    assert all(row["official_rating"] == "" for row in rows)
+    assert counts["missing_official_ratings"] == 3
+    assert counts["missing_rating_classification"] == {
+        "likely_expected_race_conditions": 1,
+        "possible_debutant_no_form_data": 1,
+        "needs_review_unrated_outside_recognised_conditions": 1,
+    }
+    review = {row["horse"]: row["classification"] for row in counts["missing_rating_review_rows"]}
+    assert review == {
+        "Unrated Novice": "likely_expected_race_conditions",
+        "Unrated Established": "needs_review_unrated_outside_recognised_conditions",
+        "Possible Debutant": "possible_debutant_no_form_data",
+    }
