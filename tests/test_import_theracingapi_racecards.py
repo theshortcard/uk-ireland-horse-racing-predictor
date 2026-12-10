@@ -47,17 +47,24 @@ def test_importer_maps_declared_gb_and_ire_runners_without_inventing_odds():
     assert rows[0]["odds_source"] == ""
     assert rows[0]["source_name"] == "The Racing API free racecards"
     assert rows[0]["retrieved_at"] == "2026-11-28T03:56:38Z"
-    assert counts == {
-        "races_seen": 3,
-        "races_skipped_not_declared": 1,
-        "races_skipped_unknown_region": 0,
-        "races_included": 2,
-        "runner_objects_seen": 4,
-        "non_runners_excluded": 1,
-        "reserves_excluded": 1,
-        "runners_included": 2,
-        "missing_official_ratings": 0,
-        "missing_days_since_run": 0,
+    assert counts["races_seen"] == 3
+    assert counts["races_skipped_not_declared"] == 1
+    assert counts["races_skipped_unknown_region"] == 0
+    assert counts["races_included"] == 2
+    assert counts["runner_objects_seen"] == 4
+    assert counts["non_runners_excluded"] == 1
+    assert counts["reserves_excluded"] == 1
+    assert counts["runners_included"] == 2
+    assert counts["missing_official_ratings"] == 0
+    assert counts["missing_days_since_run"] == 0
+    assert [race["rating_coverage_pct"] for race in counts["rating_coverage_by_race"]] == [100.0, 100.0]
+    assert counts["rating_coverage_by_region_and_race_type"] == {
+        "GB | Chase | 0-100": {
+            "runners": 1, "rated_runners": 1, "missing_ratings": 0, "rating_coverage_pct": 100.0,
+        },
+        "IRE | Hurdle | 0-120": {
+            "runners": 1, "rated_runners": 1, "missing_ratings": 0, "rating_coverage_pct": 100.0,
+        },
     }
     assert set(rows[0]) == set(OUTPUT_COLUMNS)
 
@@ -100,3 +107,27 @@ def test_importer_rejects_ambiguous_race_off_time():
         assert "off_dt" in str(exc)
     else:
         raise AssertionError("Expected ValueError for missing off_dt")
+
+
+
+def test_importer_counts_only_finite_nonnegative_numeric_official_ratings():
+    payload = {"racecards": [{
+        "race_id": "r2", "date": "2026-11-29", "course": "Ascot",
+        "off_dt": "2026-11-29T13:00:00+00:00", "region": "GB",
+        "race_status": "declared", "type": "Flat", "rating_band": "0-90",
+        "runners": [
+            {"number": "1", "horse": "Valid", "ofr": "88"},
+            {"number": "2", "horse": "Text", "ofr": "unknown"},
+            {"number": "3", "horse": "Negative", "ofr": "-1"},
+            {"number": "4", "horse": "Infinite", "ofr": "inf"},
+            {"number": "5", "horse": "Missing", "ofr": "-"},
+        ],
+    }]}
+    rows, counts = convert_payload(payload, {"retrieved_at": "2026-11-28T03:56:38Z"})
+
+    assert [row["official_rating"] for row in rows] == ["88", "", "", "", ""]
+    assert counts["missing_official_ratings"] == 4
+    assert counts["rating_coverage_by_race"][0]["runners_included"] == 5
+    assert counts["rating_coverage_by_race"][0]["rated_runners"] == 1
+    assert counts["rating_coverage_by_race"][0]["rating_coverage_pct"] == 20.0
+    assert counts["rating_coverage_by_region_and_race_type"]["GB | Flat | 0-90"]["rating_coverage_pct"] == 20.0
