@@ -38,7 +38,8 @@ jobs:
           python -m src.import_theracingapi_racecards \
             --snapshot "$SNAPSHOT" \
             --metadata "$METADATA" \
-            --output "reports/free-racecard-${{ inputs.day }}.csv"
+            --output "reports/free-racecard-${{ inputs.day }}.csv" \\
+            --missing-ratings-report "reports/free-racecard-missing-ratings-${{ inputs.day }}.md"
       - name: Generate experimental baseline prediction report
         run: |
           python -m src.run \
@@ -59,6 +60,7 @@ jobs:
             data/external/theracingapi/*
             reports/free-racecard-audit-${{ inputs.day }}.json
             reports/free-racecard-${{ inputs.day }}.csv
+            reports/free-racecard-missing-ratings-${{ inputs.day }}.md
             reports/free-racecard-predictions-${{ inputs.day }}.md
             reports/free-racecard-runner-probabilities-${{ inputs.day }}.csv
           if-no-files-found: error
