@@ -1,4 +1,4 @@
-from src.import_theracingapi_racecards import convert_payload, OUTPUT_COLUMNS
+from src.import_theracingapi_racecards import convert_payload, OUTPUT_COLUMNS, write_missing_rating_report
 
 
 def test_importer_maps_declared_gb_and_ire_runners_without_inventing_odds():
@@ -168,3 +168,35 @@ def test_missing_rating_audit_separates_expected_conditions_from_review_cases():
         "Unrated Established": "needs_review_unrated_outside_recognised_conditions",
         "Possible Debutant": "possible_debutant_no_form_data",
     }
+
+
+def test_missing_rating_report_is_human_readable_and_keeps_classifications_cautious(tmp_path):
+    payload = {"racecards": [{
+        "race_id": "r5", "date": "2026-12-11", "course": "Bangor",
+        "race_name": "Novices' Hurdle", "off_dt": "2026-12-11T12:00:00+00:00",
+        "region": "GB", "race_status": "declared",
+        "runners": [
+            {"number": "1", "horse": "Novice Runner", "ofr": "-", "last_run": "20", "form": "45"},
+        ],
+    }, {
+        "race_id": "r6", "date": "2026-12-11", "course": "Ascot",
+        "race_name": "Handicap Stakes", "off_dt": "2026-12-11T13:00:00+00:00",
+        "region": "GB", "race_status": "declared",
+        "runners": [
+            {"number": "1", "horse": "Review Runner", "ofr": "-", "last_run": "12", "form": "123"},
+            {"number": "2", "horse": "Possible Debutant", "ofr": "-", "last_run": "-", "form": "-"},
+        ],
+    }]}
+    _, counts = convert_payload(payload, {"retrieved_at": "2026-12-10T16:00:00Z"})
+    output = tmp_path / "missing-ratings.md"
+
+    write_missing_rating_report(counts, output)
+    report = output.read_text(encoding="utf-8")
+
+    assert "# Missing official ratings audit" in report
+    assert "Official ratings remain blank" in report
+    assert "Novice Runner" in report
+    assert "Review Runner" in report
+    assert "Possible Debutant" in report
+    assert "Needs review: unrated outside recognised conditions" in report
+    assert "not proof the horse has never raced" in report
