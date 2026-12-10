@@ -6,7 +6,7 @@ matching and point-in-time availability rules.
 """
 from __future__ import annotations
 
-import re
+import math
 import unicodedata
 from datetime import date, datetime
 
@@ -37,6 +37,16 @@ def _parse_timestamp(value: object, field: str) -> datetime:
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError(f"{field} must include a timezone offset")
     return parsed
+
+
+def _valid_rating(value: object) -> bool:
+    if isinstance(value, bool) or value in (None, ""):
+        return False
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return False
+    return math.isfinite(number) and number >= 0
 
 
 def match_official_rating(
@@ -100,6 +110,6 @@ def match_official_rating(
         return {"status": "AMBIGUOUS_MATCH", "record": None}
 
     selected = winners[0]
-    if selected.get("rating") in (None, "") or not str(selected.get("source", "")).strip():
+    if not _valid_rating(selected.get("rating")) or not str(selected.get("source", "")).strip():
         return {"status": "INCOMPLETE_SOURCE_RECORD", "record": None}
     return {"status": "MATCHED", "record": dict(selected)}
