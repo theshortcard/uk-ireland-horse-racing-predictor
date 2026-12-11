@@ -18,7 +18,7 @@ jobs:
   fetch-free-racecard:
     runs-on: ubuntu-latest
     env:
-      DAY: $DAY
+      DAY: ${{ github.event_name == 'schedule' && 'tomorrow' || inputs.day }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
