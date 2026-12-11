@@ -200,3 +200,25 @@ def test_missing_rating_report_is_human_readable_and_keeps_classifications_cauti
     assert "Possible Debutant" in report
     assert "Needs review: unrated outside recognised conditions" in report
     assert "not proof the horse has never raced" in report
+
+def test_missing_official_rating_records_alternative_rating_fields_for_audit_only(tmp_path):
+    payload = {"racecards": [{
+        "race_id": "r7", "date": "2026-12-11", "course": "Ascot",
+        "race_name": "Handicap Stakes", "off_dt": "2026-12-11T13:00:00+00:00",
+        "region": "GB", "race_status": "declared",
+        "runners": [
+            {"number": "1", "horse": "Unrated Runner", "ofr": "-", "rpr": "112", "ts": "98"},
+        ],
+    }]}
+    _, counts = convert_payload(payload, {"retrieved_at": "2026-12-10T16:00:00Z"})
+    output = tmp_path / "missing-ratings.md"
+
+    assert counts["missing_rating_review_rows"][0]["rating_like_fields"] == {"rpr": "112", "ts": "98"}
+    write_missing_rating_report(counts, output)
+    report = output.read_text(encoding="utf-8")
+    assert "Other rating-like fields in the feed" in report
+    assert "| rpr | 1 | 112 |" in report
+    assert "| ts | 1 | 98 |" in report
+    assert "not mapped to official ratings or used by the model" in report
+    assert counts["missing_official_ratings"] == 1
+
