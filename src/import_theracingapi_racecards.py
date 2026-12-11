@@ -46,7 +46,7 @@ def _rating_like_fields(runner: dict[str, Any]) -> dict[str, str]:
     candidates: dict[str, str] = {}
     for key, value in runner.items():
         normalized = str(key).casefold().replace("-", "_").replace(" ", "_")
-        if any(marker in normalized for marker in markers):
+        if normalized == "ts" or any(marker in normalized for marker in markers):
             cleaned = _clean_provider_value(value)
             if cleaned:
                 candidates[str(key)] = cleaned
