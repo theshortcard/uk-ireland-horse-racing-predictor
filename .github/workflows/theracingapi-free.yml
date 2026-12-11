@@ -1,6 +1,8 @@
 name: The Racing API free racecard test
 
 on:
+  schedule:
+    - cron: '15 3 * * *' # 10:15 pm Ontario time (EST)
   workflow_dispatch:
     inputs:
       day:
@@ -15,6 +17,8 @@ on:
 jobs:
   fetch-free-racecard:
     runs-on: ubuntu-latest
+    env:
+      DAY: ${{ github.event_name == 'schedule' && 'tomorrow' || inputs.day }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -25,7 +29,7 @@ jobs:
           RACING_API_USERNAME: ${{ secrets.RACING_API_USERNAME }}
           RACING_API_PASSWORD: ${{ secrets.RACING_API_PASSWORD }}
         run: |
-          python -m src.fetch_racecards_api --day "${{ inputs.day }}" --output-dir data/external/theracingapi
+          python -m src.fetch_racecards_api --day "$DAY" --output-dir data/external/theracingapi
       - name: Audit the saved racecard snapshot
         run: |
           snapshot="$(find data/external/theracingapi -maxdepth 1 -type f -name 'racecards_*.json' ! -name '*.meta.json' | sort | tail -n 1)"
