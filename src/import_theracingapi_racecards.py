@@ -40,6 +40,19 @@ def _has_usable_official_rating(value: str) -> bool:
         return False
 
 
+def _rating_like_fields(runner: dict[str, Any]) -> dict[str, str]:
+    """Expose possible alternative rating fields for audit only, never as model inputs."""
+    markers = ("rating", "ofr", "rpr", "topspeed", "top_speed", "speed")
+    candidates: dict[str, str] = {}
+    for key, value in runner.items():
+        normalized = str(key).casefold().replace("-", "_").replace(" ", "_")
+        if any(marker in normalized for marker in markers):
+            cleaned = _clean_provider_value(value)
+            if cleaned:
+                candidates[str(key)] = cleaned
+    return candidates
+
+
 def _classify_missing_rating(race: dict[str, Any], runner: dict[str, Any]) -> str:
     """Classify a missing OR for audit only; never estimate or fill a rating."""
     race_name = _clean_provider_value(race.get("race_name")).casefold()
@@ -155,6 +168,7 @@ def convert_payload(
                     "classification": classification,
                     "last_run_present": bool(last_run),
                     "form_present": bool(_clean_provider_value(runner.get("form"))),
+                    "rating_like_fields": _rating_like_fields(runner),
                 })
             else:
                 race_runners_rated += 1
@@ -276,6 +290,26 @@ def write_missing_rating_report(counts: dict[str, Any], output_path: str | Path)
             ]
             escaped = [str(value).replace("|", "\\|").replace("\\n", " ") for value in values]
             lines.append("| " + " | ".join(escaped) + " |")
+    candidate_counts: dict[str, int] = {}
+    candidate_examples: dict[str, list[str]] = {}
+    for row in rows:
+        for field, value in row.get("rating_like_fields", {}).items():
+            candidate_counts[field] = candidate_counts.get(field, 0) + 1
+            examples = candidate_examples.setdefault(field, [])
+            if value not in examples and len(examples) < 5:
+                examples.append(value)
+    lines.extend(["", "## Other rating-like fields in the feed", ""])
+    lines.append("> These are provider fields found on runners with a missing official rating. They are diagnostic candidates only; they are not mapped to official ratings or used by the model.")
+    if not candidate_counts:
+        lines.append("")
+        lines.append("No populated rating-like alternative fields were found on the unrated runners in this snapshot.")
+    else:
+        lines.extend(["", "| Provider field | Unrated runners with value | Example values |", "|---|---:|---|"])
+        for field in sorted(candidate_counts):
+            examples = ", ".join(candidate_examples[field])
+            safe_field = str(field).replace("|", "\\|")
+            safe_examples = examples.replace("|", "\\|").replace("\\n", " ")
+            lines.append(f"| {safe_field} | {candidate_counts[field]} | {safe_examples} |")
     lines.extend([
         "",
         "## Interpretation",
