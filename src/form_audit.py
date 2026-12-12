@@ -13,7 +13,7 @@ import re
 # Multi-character codes must be matched before their single-character prefixes.
 KNOWN_CODES = ("PU", "UR", "BD", "RO", "SU", "CO", "HR")
 SINGLE_CODES = set("0123456789BFCDLOPRSUV")
-TOKEN_RE = re.compile(r"PU|UR|BD|RO|SU|CO|HR|[0-9B FCDLOPRSUV]", re.IGNORECASE)
+TOKEN_RE = re.compile(r"PU|UR|BD|RO|SU|CO|HR|[0-9BFCDLOPRSUV]", re.IGNORECASE)
 
 
 def parse_form(form: str, recent_n: int = 3) -> dict[str, object]:
@@ -44,7 +44,7 @@ def parse_form(form: str, recent_n: int = 3) -> dict[str, object]:
 
     recent = tokens[-recent_n:]
     numeric = [int(token) for token in recent if len(token) == 1 and token.isdigit()]
-    noncompletion_codes = {"P", "PU", "F", "U", "UR", "R", "B", "BD", "S", "SU", "C", "CO", "D", "L", "O", "RO", "H", "HR"}
+    noncompletion_codes = {"P", "PU", "F", "U", "UR", "R", "B", "BD", "S", "SU", "C", "CO", "D", "L", "O", "RO", "HR"}
     return {
         "form_parse_status": "PARSED",
         "form_runs_available": len(tokens),
