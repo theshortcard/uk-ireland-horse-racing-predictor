@@ -1,4 +1,4 @@
-from src.import_theracingapi_racecards import convert_payload, OUTPUT_COLUMNS, write_missing_rating_report
+from src.import_theracingapi_racecards import (\n    convert_payload, OUTPUT_COLUMNS, write_missing_rating_report,\n    write_feature_completeness_report,\n)
 
 
 def test_importer_maps_declared_gb_and_ire_runners_without_inventing_odds():
@@ -222,3 +222,48 @@ def test_missing_official_rating_records_alternative_rating_fields_for_audit_onl
     assert "not mapped to official ratings or used by the model" in report
     assert counts["missing_official_ratings"] == 1
 
+
+
+
+def test_importer_preserves_race_and_runner_features_for_audit_only(tmp_path):
+    payload = {"racecards": [{
+        "race_id": "feature-race", "date": "2026-12-13", "course": "Carlisle",
+        "off_dt": "2026-12-13T12:02:00+00:00", "region": "GB",
+        "race_status": "declared", "type": "Hurdle", "rating_band": "",
+        "race_name": "Novices' Hurdle", "race_class": "Class 4",
+        "distance_f": "17.0", "going": "Good To Soft", "surface": "Turf",
+        "age_band": "4yo+", "pattern": "", "prize": "£5,446",
+        "sex_restriction": "",
+        "runners": [{
+            "number": "1", "horse": "Feature Runner", "age": "5",
+            "ofr": "105", "last_run": "47", "form": "12-1",
+            "trainer": "Trainer A", "jockey": "Jockey B",
+            "lbs": "161", "draw": "0", "headgear": "h",
+        }],
+    }]}
+    rows, counts = convert_payload(payload, {"retrieved_at": "2026-12-12T04:43:45Z"})
+    runner = rows[0]
+
+    assert runner["form"] == "12-1"
+    assert runner["trainer"] == "Trainer A"
+    assert runner["jockey"] == "Jockey B"
+    assert runner["weight_lbs"] == "161"
+    assert runner["draw"] == "0"
+    assert runner["headgear"] == "h"
+    assert runner["race_name"] == "Novices' Hurdle"
+    assert runner["race_class"] == "Class 4"
+    assert runner["distance_f"] == "17.0"
+    assert runner["going"] == "Good To Soft"
+    assert runner["surface"] == "Turf"
+    assert runner["age_band"] == "4yo+"
+    assert counts["feature_completeness"]["form"]["coverage_pct"] == 100.0
+    assert counts["feature_completeness"]["trainer"]["populated"] == 1
+    assert counts["feature_completeness"]["pattern"]["missing"] == 1
+    assert set(runner) == set(OUTPUT_COLUMNS)
+
+    output = tmp_path / "feature-audit.md"
+    write_feature_completeness_report(counts, output)
+    report = output.read_text(encoding="utf-8")
+    assert "# Racecard feature completeness audit" in report
+    assert "not used by the prediction model" in report
+    assert "trainer" in report
