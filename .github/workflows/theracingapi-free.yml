@@ -45,6 +45,11 @@ jobs:
             --output "reports/free-racecard-$DAY.csv" \
             --missing-ratings-report "reports/free-racecard-missing-ratings-$DAY.md" \
             --feature-audit-report "reports/free-racecard-feature-completeness-$DAY.md"
+      - name: Export research-only recent-form audit
+        run: |
+          python -m src.form_audit \
+            --input "reports/free-racecard-$DAY.csv" \
+            --output "reports/free-racecard-form-audit-$DAY.csv"
       - name: Generate experimental baseline prediction report
         run: |
           python -m src.run \
@@ -67,6 +72,7 @@ jobs:
             reports/free-racecard-${{ github.event_name == 'schedule' && 'tomorrow' || inputs.day }}.csv
             reports/free-racecard-missing-ratings-${{ github.event_name == 'schedule' && 'tomorrow' || inputs.day }}.md
             reports/free-racecard-feature-completeness-${{ github.event_name == 'schedule' && 'tomorrow' || inputs.day }}.md
+            reports/free-racecard-form-audit-${{ github.event_name == 'schedule' && 'tomorrow' || inputs.day }}.csv
             reports/free-racecard-predictions-${{ github.event_name == 'schedule' && 'tomorrow' || inputs.day }}.md
             reports/free-racecard-runner-probabilities-${{ github.event_name == 'schedule' && 'tomorrow' || inputs.day }}.csv
           if-no-files-found: error
