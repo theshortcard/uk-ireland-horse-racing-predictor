@@ -305,7 +305,7 @@ def write_feature_completeness_report(counts: dict[str, Any], output_path: str |
         "- Empty source values remain blank; no feature values are inferred.",
         "",
     ])
-    destination.write_text("\\n".join(lines), encoding="utf-8")
+    destination.write_text("\n".join(lines), encoding="utf-8")
 
 
 def write_missing_rating_report(counts: dict[str, Any], output_path: str | Path) -> None:
