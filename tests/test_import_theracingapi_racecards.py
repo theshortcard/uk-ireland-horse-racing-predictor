@@ -1,4 +1,7 @@
-from src.import_theracingapi_racecards import (\n    convert_payload, OUTPUT_COLUMNS, write_missing_rating_report,\n    write_feature_completeness_report,\n)
+from src.import_theracingapi_racecards import (
+    convert_payload, OUTPUT_COLUMNS, write_missing_rating_report,
+    write_feature_completeness_report,
+)
 
 
 def test_importer_maps_declared_gb_and_ire_runners_without_inventing_odds():
