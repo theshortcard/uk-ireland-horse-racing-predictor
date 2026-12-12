@@ -400,6 +400,7 @@ def main() -> int:
     parser.add_argument("--metadata", required=True, help="Matching credential-free metadata JSON")
     parser.add_argument("--output", required=True, help="Output CSV path")
     parser.add_argument("--missing-ratings-report", help="Optional Markdown audit report path")
+    parser.add_argument("--feature-audit-report", help="Optional Markdown audit report path for preserved feature coverage")
     args = parser.parse_args()
 
     payload = json.loads(Path(args.snapshot).read_text(encoding="utf-8"))
@@ -409,6 +410,9 @@ def main() -> int:
     if args.missing_ratings_report:
         write_missing_rating_report(counts, args.missing_ratings_report)
         print(f"Wrote missing-ratings audit to {args.missing_ratings_report}")
+    if args.feature_audit_report:
+        write_feature_completeness_report(counts, args.feature_audit_report)
+        print(f"Wrote feature-completeness audit to {args.feature_audit_report}")
 
     print(json.dumps(counts, indent=2))
     print(f"Wrote {len(rows)} active runner rows to {args.output}")
