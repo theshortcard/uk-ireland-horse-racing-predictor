@@ -22,6 +22,10 @@ OUTPUT_COLUMNS = [
     "race_id", "date", "course", "country", "off_time", "race_type", "rating_band", "horse",
     "horse_age", "official_rating", "days_since_run", "odds_decimal",
     "odds_source", "odds_captured_at", "source_name", "retrieved_at",
+    # Preserved racecard features for audit and future validation; not model inputs yet.
+    "form", "trainer", "jockey", "weight_lbs", "draw", "headgear",
+    "race_name", "race_class", "distance_f", "going", "surface",
+    "age_band", "pattern", "prize", "sex_restriction",
 ]
 
 
@@ -114,6 +118,7 @@ def convert_payload(
             "needs_review_unrated_outside_recognised_conditions": 0,
         },
         "missing_rating_review_rows": [],
+        "feature_completeness": {},
     }
     grouped_rating_counts: dict[tuple[str, str, str], dict[str, int]] = {}
 
@@ -192,6 +197,21 @@ def convert_payload(
                 "odds_captured_at": "",
                 "source_name": SOURCE_NAME,
                 "retrieved_at": retrieved_at,
+                "form": _clean_provider_value(runner.get("form")),
+                "trainer": _clean_provider_value(runner.get("trainer")),
+                "jockey": _clean_provider_value(runner.get("jockey")),
+                "weight_lbs": _clean_provider_value(runner.get("lbs")),
+                "draw": _clean_provider_value(runner.get("draw")),
+                "headgear": _clean_provider_value(runner.get("headgear")),
+                "race_name": _clean_provider_value(race.get("race_name")),
+                "race_class": _clean_provider_value(race.get("race_class")),
+                "distance_f": _clean_provider_value(race.get("distance_f")),
+                "going": _clean_provider_value(race.get("going")),
+                "surface": _clean_provider_value(race.get("surface")),
+                "age_band": _clean_provider_value(race.get("age_band")),
+                "pattern": _clean_provider_value(race.get("pattern")),
+                "prize": _clean_provider_value(race.get("prize")),
+                "sex_restriction": _clean_provider_value(race.get("sex_restriction")),
             })
             counts["runners_included"] += 1
 
@@ -218,6 +238,21 @@ def convert_payload(
         group["runners"] += race_runners_seen
         group["rated"] += race_runners_rated
 
+    feature_fields = [
+        "form", "trainer", "jockey", "weight_lbs", "draw", "headgear",
+        "race_name", "race_class", "distance_f", "going", "surface",
+        "age_band", "pattern", "prize", "sex_restriction",
+    ]
+    counts["feature_completeness"] = {
+        field: {
+            "populated": sum(bool((row.get(field) or "").strip()) for row in rows),
+            "missing": sum(not bool((row.get(field) or "").strip()) for row in rows),
+            "coverage_pct": round(
+                sum(bool((row.get(field) or "").strip()) for row in rows) / len(rows) * 100, 1
+            ) if rows else 0.0,
+        }
+        for field in feature_fields
+    }
     counts["rating_coverage_by_region_and_race_type"] = {
         " | ".join(key): {
             "runners": value["runners"],
@@ -237,6 +272,40 @@ def write_csv(rows: list[dict[str, str]], output_path: str | Path) -> None:
         writer = csv.DictWriter(handle, fieldnames=OUTPUT_COLUMNS)
         writer.writeheader()
         writer.writerows(rows)
+
+
+def write_feature_completeness_report(counts: dict[str, Any], output_path: str | Path) -> None:
+    """Report preserved raw feature availability without treating fields as model signals."""
+    destination = Path(output_path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    feature_counts = counts.get("feature_completeness", {})
+    lines = [
+        "# Racecard feature completeness audit",
+        "",
+        "> These fields are preserved for research and validation only. They are not used by the prediction model.",
+        "",
+        f"- Active runners: {counts.get('runners_included', 0)}",
+        "",
+        "| Field | Populated | Missing | Coverage |",
+        "|---|---:|---:|---:|",
+    ]
+    for field, values in feature_counts.items():
+        lines.append(
+            f"| {field} | {values.get('populated', 0)} | {values.get('missing', 0)} | "
+            f"{values.get('coverage_pct', 0):.1f}% |"
+        )
+    lines.extend([
+        "",
+        "## Next validation stage",
+        "",
+        "- Do not add these fields to model scoring until their definitions, timing and historical availability are verified.",
+        "- Form strings need a documented parser and must be limited to runs before the target race.",
+        "- Trainer and jockey features require date-safe historical aggregates; current names alone are not performance statistics.",
+        "- Weight, draw, going, distance, class and surface require discipline-specific handling and out-of-sample testing.",
+        "- Empty source values remain blank; no feature values are inferred.",
+        "",
+    ])
+    destination.write_text("\\n".join(lines), encoding="utf-8")
 
 
 def write_missing_rating_report(counts: dict[str, Any], output_path: str | Path) -> None:
