@@ -33,6 +33,7 @@ def test_form_parser_handles_multi_character_codes_and_season_separators():
 def test_form_parser_does_not_guess_unknown_symbols_or_missing_form():
     assert parse_form("1X2")["form_parse_status"] == "UNRECOGNISED"
     assert parse_form("-")["form_parse_status"] == "MISSING"
+    assert parse_form("/-")["form_parse_status"] == "MISSING"
 
 
 def test_form_audit_keeps_runner_identity_and_raw_form():
