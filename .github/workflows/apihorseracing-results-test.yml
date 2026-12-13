@@ -78,7 +78,7 @@ jobs:
                   "status": "NO_MATCHING_PREDICTION_ARTIFACT",
                   "matched": 0,
                   "warning": "No retained successful racecard artifact contained predictions for this exact result date. No cross-date or fuzzy join was attempted."
-              }, indent=2) + "\\n", encoding="utf-8"
+              }, indent=2), encoding="utf-8"
           )
           PY
             echo "No matching racecard artifact found for $RESULT_DATE; results remain staged only."
