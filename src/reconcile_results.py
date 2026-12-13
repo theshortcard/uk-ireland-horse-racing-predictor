@@ -25,13 +25,15 @@ def _text(value: object) -> str:
 
 
 def _normalise_course(value: object) -> str:
-    text = unicodedata.normalize("NFKD", _text(value)).encode("ascii", "ignore").decode()
+    raw = _text(value).replace("’", "'").replace("‘", "'").replace("ʼ", "'")
+    text = unicodedata.normalize("NFKD", raw).encode("ascii", "ignore").decode()
     text = text.casefold().replace("&", " and ")
     return re.sub(r"[^a-z0-9]+", "", text)
 
 
 def _normalise_horse(value: object) -> str:
-    text = unicodedata.normalize("NFKD", _text(value)).encode("ascii", "ignore").decode()
+    raw = _text(value).replace("’", "'").replace("‘", "'").replace("ʼ", "'")
+    text = unicodedata.normalize("NFKD", raw).encode("ascii", "ignore").decode()
     return " ".join(re.sub(r"[^a-z0-9]+", " ", text.casefold()).split())
 
 
@@ -48,7 +50,7 @@ def reconcile(
     predictions: list[dict[str, str]], results: list[dict[str, str]]
 ) -> tuple[list[dict[str, str]], dict[str, int]]:
     """Attach only unambiguous exact-key results; never alter prediction fields."""
-    counts: Counter = Counter()
+    counts: Counter = Counter({"matched": 0})
     result_races: dict[tuple[str, str, str, str], list[dict[str, str]]] = defaultdict(list)
     for row in results:
         result_races[_race_key(row)].append(row)
