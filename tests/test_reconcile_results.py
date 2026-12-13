@@ -1,0 +1,53 @@
+from src.reconcile_results import reconcile
+
+
+def card(horse="Misty", course="Newcastle", time="14:00"):
+    return {"date":"2026-12-10","country":"GB","course":course,"off_time":time,
+            "horse":horse,"model_win_probability":"0.4","prediction_status":"PUBLISHED"}
+
+
+def result(horse="Misty", course="Newcastle", time="14:00"):
+    return {"date":"2026-12-10","country":"GB","course":course,"off_time":time,
+            "horse":horse,"finish_position":"1","result_status":"UNVERIFIED",
+            "source_finish_code":"","runner_status":"RUNNER","result_source":"provider",
+            "result_verified_at":""}
+
+
+def test_exact_match_preserves_prediction_and_marks_result_unverified():
+    rows, audit = reconcile([card()], [result()])
+    assert audit["matched"] == 1
+    assert rows[0]["model_win_probability"] == "0.4"
+    assert rows[0]["result_finish_position"] == "1"
+    assert rows[0]["reconciled_result_status"] == "UNVERIFIED"
+
+
+def test_does_not_match_different_off_time_or_country():
+    rows, audit = reconcile([card()], [dict(result(), off_time="14:01")])
+    assert rows[0]["reconciliation_status"] == "NO_MATCH"
+    assert audit["matched"] == 0
+
+
+def test_normalizes_punctuation_and_case_in_course_and_horse():
+    rows, audit = reconcile(
+        [card("MISTY'S LAD", "Newcastle")],
+        [result("Misty’s Lad", "NEWCASTLE")],
+    )
+    assert rows[0]["reconciliation_status"] == "MATCHED"
+
+
+def test_duplicate_result_horse_is_ambiguous():
+    rows, audit = reconcile([card()], [result(), result()])
+    assert rows[0]["reconciliation_status"] == "AMBIGUOUS_RESULT"
+    assert audit["matched"] == 0
+
+
+def test_duplicate_prediction_horse_is_ambiguous_after_first_match():
+    rows, audit = reconcile([card(), card()], [result()])
+    assert [row["reconciliation_status"] for row in rows] == ["MATCHED", "AMBIGUOUS_PREDICTION"]
+
+
+def test_does_not_use_race_ids_to_match():
+    prediction = dict(card(), race_id="different-card-provider-id")
+    result_row = dict(result(), race_id="different-results-provider-id")
+    rows, audit = reconcile([prediction], [result_row])
+    assert rows[0]["reconciliation_status"] == "MATCHED"
