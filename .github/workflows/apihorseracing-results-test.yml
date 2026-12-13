@@ -5,6 +5,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   fetch-yesterday-results:
@@ -25,6 +26,64 @@ jobs:
       - name: Audit staged result records
         run: |
           python -m src.validate_staged_results --input data/staging/apihorseracing_results.csv --output reports/apihorseracing_results_audit.json
+
+      - name: Find matching racecard predictions and reconcile
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          RESULT_DATE="$(python - data/staging/apihorseracing_results.csv <<'PY'
+          import csv, sys
+          with open(sys.argv[1], newline='', encoding='utf-8-sig') as f:
+              dates = {r.get('date', '').strip() for r in csv.DictReader(f) if r.get('date', '').strip()}
+          if len(dates) != 1:
+              raise SystemExit(f"Expected exactly one result date; found {sorted(dates)}")
+          print(next(iter(dates)))
+          PY
+          )"
+          mkdir -p data/staging reports
+          FOUND=0
+          while read -r run_id; do
+            [ -n "$run_id" ] || continue
+            candidate_dir="$(mktemp -d)"
+            if gh run download "$run_id" --name "theracingapi-free-racecard-tomorrow" --dir "$candidate_dir" >/dev/null 2>&1; then
+              candidate="$(find "$candidate_dir" -type f -name 'free-racecard-runner-probabilities-tomorrow.csv' -print -quit)"
+              if [ -n "$candidate" ] && python - "$candidate" "$RESULT_DATE" <<'PY'
+          import csv, sys
+          with open(sys.argv[1], newline='', encoding='utf-8-sig') as f:
+              rows = list(csv.DictReader(f))
+          dates = {r.get('date', '').strip() for r in rows}
+          raise SystemExit(0 if rows and dates == {sys.argv[2]} else 1)
+          PY
+              then
+                cp "$candidate" data/staging/matching_predictions.csv
+                FOUND=1
+                break
+              fi
+            fi
+          done < <(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/theracingapi-free.yml/runs?per_page=30" --jq '.workflow_runs[] | select(.conclusion == "success") | .id')
+          if [ "$FOUND" -eq 1 ]; then
+            python -m src.reconcile_results \
+              --predictions data/staging/matching_predictions.csv \
+              --results data/staging/apihorseracing_results.csv \
+              --output reports/prediction-results-reconciliation.csv \
+              --audit reports/prediction-results-reconciliation-audit.json
+          else
+            python - "$RESULT_DATE" <<'PY'
+          import json, sys
+          from pathlib import Path
+          Path("reports/prediction-results-reconciliation-audit.json").write_text(
+              json.dumps({
+                  "result_date": sys.argv[1],
+                  "status": "NO_MATCHING_PREDICTION_ARTIFACT",
+                  "matched": 0,
+                  "warning": "No retained successful racecard artifact contained predictions for this exact result date. No cross-date or fuzzy join was attempted."
+              }, indent=2) + "\\n", encoding="utf-8"
+          )
+          PY
+            echo "No matching racecard artifact found for $RESULT_DATE; results remain staged only."
+          fi
+
       - name: Upload raw responses, staging data and audit
         if: success()
         uses: actions/upload-artifact@v6
@@ -37,5 +96,8 @@ jobs:
             data/external/apihorseracing/race_results_manifest.json
             data/staging/apihorseracing_results.csv
             reports/apihorseracing_results_audit.json
-          if-no-files-found: error
-          retention-days: 1
+            data/staging/matching_predictions.csv
+            reports/prediction-results-reconciliation.csv
+            reports/prediction-results-reconciliation-audit.json
+          if-no-files-found: warn
+          retention-days: 7
