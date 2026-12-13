@@ -19,7 +19,7 @@ TOKEN_RE = re.compile(r"PU|UR|BD|RO|SU|CO|HR|[0-9BFCDLOPRSUV]", re.IGNORECASE)
 def parse_form(form: str, recent_n: int = 3) -> dict[str, object]:
     """Parse form without assuming that a non-completion is a poor performance."""
     raw = (form or "").strip().upper()
-    if not raw or raw in {"-", "--", "—", "N/A", "NA", "NULL", "NONE"}:
+    if not raw or raw in {"-", "--", "—", "N/A", "NA", "NULL", "NONE"} or all(char in "-/ ., —" for char in raw):
         return {
             "form_parse_status": "MISSING",
             "form_runs_available": 0,
