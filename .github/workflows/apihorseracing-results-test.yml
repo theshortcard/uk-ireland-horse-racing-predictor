@@ -63,22 +63,26 @@ jobs:
             FOUND=0
             while read -r run_id; do
               [ -n "$run_id" ] || continue
-              candidate_dir="$(mktemp -d)"
-              if gh run download "$run_id" --name "theracingapi-free-racecard-tomorrow" --dir "$candidate_dir" >/dev/null 2>&1; then
-                candidate="$(find "$candidate_dir" -type f -name 'free-racecard-runner-probabilities-tomorrow.csv' -print -quit)"
-                if [ -n "$candidate" ] && python - "$candidate" "$RESULT_DATE" <<'PY'
+              for day in tomorrow today; do
+                candidate_dir="$(mktemp -d)"
+                artifact_name="theracingapi-free-racecard-$day"
+                prediction_name="free-racecard-runner-probabilities-$day.csv"
+                if gh run download "$run_id" --name "$artifact_name" --dir "$candidate_dir" >/dev/null 2>&1; then
+                  candidate="$(find "$candidate_dir" -type f -name "$prediction_name" -print -quit)"
+                  if [ -n "$candidate" ] && python - "$candidate" "$RESULT_DATE" <<'PY'
           import csv, sys
           with open(sys.argv[1], newline='', encoding='utf-8-sig') as f:
               rows = list(csv.DictReader(f))
           dates = {r.get('date', '').strip() for r in rows}
           raise SystemExit(0 if rows and dates == {sys.argv[2]} else 1)
           PY
-                then
-                  cp "$candidate" data/staging/matching_predictions.csv
-                  FOUND=1
-                  break
+                  then
+                    cp "$candidate" data/staging/matching_predictions.csv
+                    FOUND=1
+                    break 2
+                  fi
                 fi
-              fi
+              done
             done < <(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/theracingapi-free.yml/runs?per_page=30" --jq '.workflow_runs[] | select(.conclusion == "success") | .id')
             if [ "$FOUND" -eq 1 ]; then
               python -m src.reconcile_results \
