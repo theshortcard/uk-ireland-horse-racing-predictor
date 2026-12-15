@@ -76,4 +76,4 @@ jobs:
             reports/free-racecard-predictions-${{ github.event_name == 'schedule' && 'tomorrow' || inputs.day }}.md
             reports/free-racecard-runner-probabilities-${{ github.event_name == 'schedule' && 'tomorrow' || inputs.day }}.csv
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
