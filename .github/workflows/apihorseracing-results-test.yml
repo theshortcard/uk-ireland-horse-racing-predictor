@@ -1,6 +1,8 @@
 name: APIHorseRacing yesterday results test
 
 on:
+  schedule:
+    - cron: '30 5 * * *' # 12:30 am Ontario time (EST), after the UTC quota reset
   workflow_dispatch:
 
 permissions:
