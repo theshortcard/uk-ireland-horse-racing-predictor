@@ -54,12 +54,22 @@ jobs:
             --output reports/prediction-results-reconciliation.csv \
             --audit reports/prediction-results-reconciliation-audit.json
 
-      - name: Upload replayed reconciliation
+      - name: Build diagnostic-only performance and coverage audit
+        run: |
+          set -euo pipefail
+          python -m src.audit_prediction_performance \
+            --input reports/prediction-results-reconciliation.csv \
+            --json-output reports/prediction-performance-diagnostic.json \
+            --race-csv-output reports/prediction-race-coverage.csv
+
+      - name: Upload replayed reconciliation and diagnostics
         uses: actions/upload-artifact@v6
         with:
           name: replayed-results-reconciliation-${{ inputs.source_run_id }}
           path: |
             reports/prediction-results-reconciliation.csv
             reports/prediction-results-reconciliation-audit.json
+            reports/prediction-performance-diagnostic.json
+            reports/prediction-race-coverage.csv
           if-no-files-found: error
           retention-days: 30
