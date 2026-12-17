@@ -80,7 +80,7 @@ def audit_rows(rows: list[dict[str, str]]) -> tuple[dict, list[dict[str, str]]]:
         race_rows.append({
             "date": key[0], "country": key[1], "course": key[2], "off_time": key[3],
             **dict(values),
-            "field_fully_matched": values["prediction_rows"] > 0 and values["matched_rows"] == values["prediction_rows"],
+            "all_prediction_rows_matched": values["prediction_rows"] > 0 and values["matched_rows"] == values["prediction_rows"],
         })
 
     report = {
@@ -105,11 +105,11 @@ def audit_rows(rows: list[dict[str, str]]) -> tuple[dict, list[dict[str, str]]]:
         "matched_rows_with_blank_finish_outcome": counts["matched_rows_with_blank_finish_outcome"],
         "race_groups": len(races),
         "races_with_any_match": sum(1 for r in races.values() if r["matched_rows"]),
-        "races_fully_matched": sum(1 for r in races.values() if r["prediction_rows"] and r["matched_rows"] == r["prediction_rows"]),
+        "races_with_all_prediction_rows_matched": sum(1 for r in races.values() if r["prediction_rows"] and r["matched_rows"] == r["prediction_rows"]),
         "races_with_published_probability": sum(1 for r in races.values() if r["published_probability_rows"]),
-        "races_with_all_prediction_rows_matched": sum(1 for r in races.values() if r["prediction_rows"] == r["matched_rows"]),
+        "prediction_row_reconciliation_complete_races": sum(1 for r in races.values() if r["prediction_rows"] == r["matched_rows"]),
         "metrics_suppressed": ["strike_rate", "accuracy", "brier_score", "log_loss", "calibration", "ROI", "EV", "profitability"],
-        "warning": "Provider results are UNVERIFIED and matching may be partial. This is descriptive coverage only, not a model performance or betting-edge evaluation.",
+        "warning": "Provider results are UNVERIFIED and matching may be partial. A race with all prediction rows matched is NOT confirmed to have a complete actual field; unmatched provider result rows remain outside this CSV. This is descriptive coverage only, not a model performance or betting-edge evaluation.",
     }
     return report, race_rows
 
@@ -128,7 +128,7 @@ def audit_file(input_path: Path, json_path: Path, csv_path: Path) -> dict:
     csv_path.parent.mkdir(parents=True, exist_ok=True)
     json_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     fields = ["date", "country", "course", "off_time", "prediction_rows", "matched_rows",
-              "published_probability_rows", "matched_published_probability_rows", "withheld_rows", "field_fully_matched"]
+              "published_probability_rows", "matched_published_probability_rows", "withheld_rows", "all_prediction_rows_matched"]
     with csv_path.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=fields)
         writer.writeheader()
