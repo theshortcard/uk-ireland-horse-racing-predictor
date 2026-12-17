@@ -1,9 +1,10 @@
-"""Strictly reconcile pre-race predictions with later result records.
+""""Strictly reconcile pre-race predictions with later result records.
 
-Cross-provider race IDs are not assumed to be interchangeable. A race is
-matched only on date, country, normalized course and exact off time; a runner
-is matched only on normalized horse name within that race. Output remains
-UNVERIFIED and is never promoted to training/backtest data automatically.
+Race times from different providers may represent scheduled versus actual off
+times. A race is therefore matched only when date, country and normalized
+course agree and the nearest off-time is unique, mutual and within five minutes.
+A runner is then matched only by normalized horse name within that race.
+Output remains UNVERIFIED and is never promoted to backtest data automatically.
 """
 from __future__ import annotations
 
@@ -15,9 +16,9 @@ import unicodedata
 from collections import Counter, defaultdict
 from pathlib import Path
 
-RACE_FIELDS = ("date", "country", "course", "off_time")
 RESULT_FIELDS = ("finish_position", "source_finish_code", "runner_status", "result_status", "result_source", "result_verified_at")
 OUTPUT_STATUS = "UNVERIFIED"
+MAX_OFF_TIME_DIFFERENCE_SECONDS = 5 * 60
 
 
 def _text(value: object) -> str:
@@ -37,26 +38,105 @@ def _normalise_horse(value: object) -> str:
     return " ".join(re.sub(r"[^a-z0-9]+", " ", text.casefold()).split())
 
 
-def _race_key(row: dict[str, str]) -> tuple[str, str, str, str]:
+def _time_seconds(value: object) -> int | None:
+    raw = _text(value)
+    match = re.fullmatch(r"(\d{1,2}):(\d{2})(?::(\d{2}))?", raw)
+    if not match:
+        return None
+    hour, minute, second = (int(match.group(1)), int(match.group(2)), int(match.group(3) or 0))
+    if hour > 23 or minute > 59 or second > 59:
+        return None
+    return hour * 3600 + minute * 60 + second
+
+
+def _race_base_key(row: dict[str, str]) -> tuple[str, str, str]:
     return (
         _text(row.get("date")),
         _text(row.get("country")).upper(),
         _normalise_course(row.get("course")),
-        _text(row.get("off_time")),
     )
+
+
+def _race_time_key(row: dict[str, str]) -> tuple[tuple[str, str, str], str]:
+    return (_race_base_key(row), _text(row.get("off_time")))
+
+
+def _build_race_mapping(
+    predictions: list[dict[str, str]], results: list[dict[str, str]]
+) -> tuple[dict[tuple[tuple[str, str, str], str], tuple[tuple[str, str, str], str]], set]:
+    pred_races: dict[tuple[tuple[str, str, str], str], int] = {}
+    result_races: dict[tuple[tuple[str, str, str], str], int] = {}
+    for row in predictions:
+        key = _race_time_key(row)
+        pred_races[key] = _time_seconds(key[1]) if _time_seconds(key[1]) is not None else -1
+    for row in results:
+        key = _race_time_key(row)
+        result_races[key] = _time_seconds(key[1]) if _time_seconds(key[1]) is not None else -1
+
+    candidates: dict[tuple[tuple[str, str, str], str], list[tuple[tuple[tuple[str, str, str], str], int]]] = {}
+    for pkey, pseconds in pred_races.items():
+        if pseconds < 0 or not all(pkey[0]):
+            candidates[pkey] = []
+            continue
+        possible = []
+        for rkey, rseconds in result_races.items():
+            if rkey[0] != pkey[0] or rseconds < 0:
+                continue
+            delta = abs(rseconds - pseconds)
+            if delta <= MAX_OFF_TIME_DIFFERENCE_SECONDS:
+                possible.append((rkey, delta))
+        candidates[pkey] = sorted(possible, key=lambda item: item[1])
+
+    # Only accept a unique nearest result time, and require that result time to
+    # have this prediction time as its unique nearest prediction time too.
+    proposed = {}
+    ambiguous = set()
+    for pkey, options in candidates.items():
+        if not options:
+            continue
+        if len(options) > 1 and options[0][1] == options[1][1]:
+            ambiguous.add(pkey)
+            continue
+        proposed[pkey] = options[0][0]
+
+    reverse: dict[tuple[tuple[str, str, str], str], list[tuple[tuple[str, str, str], str]]] = defaultdict(list)
+    for pkey, rkey in proposed.items():
+        reverse[rkey].append(pkey)
+
+    mapping = {}
+    for pkey, rkey in proposed.items():
+        competing = reverse[rkey]
+        if len(competing) != 1:
+            ambiguous.add(pkey)
+            continue
+        # Confirm this is also the unique nearest prediction race for rkey.
+        rseconds = result_races[rkey]
+        reverse_options = []
+        for other_pkey, pseconds in pred_races.items():
+            if other_pkey[0] == rkey[0] and pseconds >= 0:
+                delta = abs(rseconds - pseconds)
+                if delta <= MAX_OFF_TIME_DIFFERENCE_SECONDS:
+                    reverse_options.append((other_pkey, delta))
+        reverse_options.sort(key=lambda item: item[1])
+        if not reverse_options or reverse_options[0][0] != pkey or (
+            len(reverse_options) > 1 and reverse_options[0][1] == reverse_options[1][1]
+        ):
+            ambiguous.add(pkey)
+            continue
+        mapping[pkey] = rkey
+    return mapping, ambiguous
 
 
 def reconcile(
     predictions: list[dict[str, str]], results: list[dict[str, str]]
 ) -> tuple[list[dict[str, str]], dict[str, int]]:
-    """Attach only unambiguous exact-key results; never alter prediction fields."""
+    """Attach only unambiguous exact-runner matches within safely paired races."""
     counts: Counter = Counter({"matched": 0})
-    result_races: dict[tuple[str, str, str, str], list[dict[str, str]]] = defaultdict(list)
+    result_races: dict[tuple[tuple[str, str, str], str], list[dict[str, str]]] = defaultdict(list)
     for row in results:
-        result_races[_race_key(row)].append(row)
+        result_races[_race_time_key(row)].append(row)
 
-    # A repeated result runner within a race makes that horse key ambiguous.
-    indexed: dict[tuple[str, str, str, str], dict[str, list[dict[str, str]]]] = {}
+    indexed: dict[tuple[tuple[str, str, str], str], dict[str, list[dict[str, str]]]] = {}
     for key, race_rows in result_races.items():
         by_horse: dict[str, list[dict[str, str]]] = defaultdict(list)
         for row in race_rows:
@@ -65,31 +145,32 @@ def reconcile(
                 by_horse[horse].append(row)
         indexed[key] = by_horse
 
+    race_mapping, ambiguous_races = _build_race_mapping(predictions, results)
     output: list[dict[str, str]] = []
-    seen_prediction_keys: set[tuple[tuple[str, str, str, str], str]] = set()
+    seen_prediction_keys: set[tuple[tuple[tuple[str, str, str], str], str]] = set()
     for prediction in predictions:
         row = dict(prediction)
-        race_key = _race_key(prediction)
+        prediction_race_key = _race_time_key(prediction)
         horse_key = _normalise_horse(prediction.get("horse"))
-        runner_key = (race_key, horse_key)
-        if not all(race_key) or not horse_key:
+        runner_key = (prediction_race_key, horse_key)
+        result_row = None
+        if not all(prediction_race_key[0]) or _time_seconds(prediction_race_key[1]) is None or not horse_key:
             status = "INVALID_IDENTITY"
-            result_row = None
         elif runner_key in seen_prediction_keys:
             status = "AMBIGUOUS_PREDICTION"
-            result_row = None
         else:
             seen_prediction_keys.add(runner_key)
-            candidates = indexed.get(race_key, {}).get(horse_key, [])
-            if len(candidates) == 1:
-                status = "MATCHED"
-                result_row = candidates[0]
-            elif len(candidates) > 1:
-                status = "AMBIGUOUS_RESULT"
-                result_row = None
+            result_race_key = race_mapping.get(prediction_race_key)
+            if result_race_key is None:
+                status = "AMBIGUOUS_RACE_TIME" if prediction_race_key in ambiguous_races else "NO_MATCH"
             else:
-                status = "NO_MATCH"
-                result_row = None
+                candidates = indexed.get(result_race_key, {}).get(horse_key, [])
+                if len(candidates) == 1:
+                    status, result_row = "MATCHED", candidates[0]
+                elif len(candidates) > 1:
+                    status = "AMBIGUOUS_RESULT"
+                else:
+                    status = "NO_MATCH"
 
         row["reconciliation_status"] = status
         row["reconciled_result_status"] = OUTPUT_STATUS
@@ -105,6 +186,8 @@ def reconcile(
     counts["result_rows"] = len(results)
     counts["result_races"] = len(result_races)
     counts["unmatched_result_rows"] = max(0, len(results) - counts["matched"])
+    counts["race_time_matches"] = len(race_mapping)
+    counts["ambiguous_race_times"] = len(ambiguous_races)
     return output, dict(counts)
 
 
@@ -113,7 +196,7 @@ def _read_csv(path: str | Path) -> list[dict[str, str]]:
         reader = csv.DictReader(handle)
         if not reader.fieldnames:
             raise ValueError(f"CSV has no header: {path}")
-        required = set(RACE_FIELDS) | {"horse"}
+        required = {"date", "country", "course", "off_time", "horse"}
         missing = required - set(reader.fieldnames)
         if missing:
             raise ValueError(f"{path} missing columns: {', '.join(sorted(missing))}")
@@ -135,7 +218,7 @@ def reconcile_files(prediction_path: str | Path, result_path: str | Path, output
     audit_destination.parent.mkdir(parents=True, exist_ok=True)
     audit_destination.write_text(json.dumps({
         **audit,
-        "matching_rule": "exact date + country + normalized course + exact off_time + normalized horse",
+        "matching_rule": "exact date + country + normalized course + unique mutual nearest off_time within 5 minutes + normalized horse",
         "cross_provider_race_ids_used": False,
         "result_status": OUTPUT_STATUS,
         "warning": "Diagnostic join only. Provider results are not independently verified; do not use as approved backtest data.",
