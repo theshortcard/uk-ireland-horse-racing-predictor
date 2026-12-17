@@ -21,10 +21,19 @@ def test_exact_match_preserves_prediction_and_marks_result_unverified():
     assert rows[0]["reconciled_result_status"] == "UNVERIFIED"
 
 
-def test_does_not_match_different_off_time_or_country():
-    rows, audit = reconcile([card()], [dict(result(), off_time="14:01")])
+def test_matches_scheduled_time_to_actual_time_with_seconds():
+    rows, audit = reconcile([card(time="14:00")], [result(time="14:01:05")])
+    assert rows[0]["reconciliation_status"] == "MATCHED"
+    assert audit["matched"] == 1
+    assert audit["race_time_matches"] == 1
+
+
+def test_does_not_match_different_off_time_beyond_five_minutes_or_country():
+    rows, audit = reconcile([card()], [dict(result(), off_time="14:06")])
     assert rows[0]["reconciliation_status"] == "NO_MATCH"
     assert audit["matched"] == 0
+    rows, audit = reconcile([card()], [dict(result(), country="IRE")])
+    assert rows[0]["reconciliation_status"] == "NO_MATCH"
 
 
 def test_normalizes_punctuation_and_case_in_course_and_horse():
@@ -51,3 +60,11 @@ def test_does_not_use_race_ids_to_match():
     result_row = dict(result(), race_id="different-results-provider-id")
     rows, audit = reconcile([prediction], [result_row])
     assert rows[0]["reconciliation_status"] == "MATCHED"
+
+
+def test_ambiguous_nearby_race_times_are_not_joined():
+    predictions = [card(time="14:00")]
+    results = [result(time="14:01"), result(time="14:02")]
+    rows, audit = reconcile(predictions, results)
+    assert rows[0]["reconciliation_status"] == "AMBIGUOUS_RACE_TIME"
+    assert audit["matched"] == 0
