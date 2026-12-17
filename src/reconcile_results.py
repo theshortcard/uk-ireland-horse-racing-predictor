@@ -94,7 +94,9 @@ def _build_race_mapping(
     for pkey, options in candidates.items():
         if not options:
             continue
-        if len(options) > 1 and options[0][1] == options[1][1]:
+        # If more than one result race is within the tolerance, do not guess,
+        # even when one is a minute closer than another.
+        if len(options) > 1:
             ambiguous.add(pkey)
             continue
         proposed[pkey] = options[0][0]
@@ -118,9 +120,7 @@ def _build_race_mapping(
                 if delta <= MAX_OFF_TIME_DIFFERENCE_SECONDS:
                     reverse_options.append((other_pkey, delta))
         reverse_options.sort(key=lambda item: item[1])
-        if not reverse_options or reverse_options[0][0] != pkey or (
-            len(reverse_options) > 1 and reverse_options[0][1] == reverse_options[1][1]
-        ):
+        if not reverse_options or reverse_options[0][0] != pkey or len(reverse_options) > 1:
             ambiguous.add(pkey)
             continue
         mapping[pkey] = rkey
