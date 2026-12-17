@@ -1,0 +1,65 @@
+name: Replay archived results reconciliation (no API)
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Successful APIHorseRacing results workflow run ID to replay"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Download archived results artifact (no provider requests)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "source_run_id must contain digits only" >&2
+            exit 1
+          fi
+          mkdir -p archived
+          gh run download "$SOURCE_RUN_ID" \
+            --repo "$GITHUB_REPOSITORY" \
+            --name apihorseracing-yesterday-results \
+            --dir archived
+
+      - name: Validate archived inputs
+        run: |
+          set -euo pipefail
+          test -s archived/data/staging/apihorseracing_results.csv
+          test -s archived/data/staging/matching_predictions.csv
+          echo "Archived result and prediction CSVs found. No API credentials or requests are used."
+
+      - name: Replay reconciliation with current code
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          python -m src.reconcile_results \
+            --predictions archived/data/staging/matching_predictions.csv \
+            --results archived/data/staging/apihorseracing_results.csv \
+            --output reports/prediction-results-reconciliation.csv \
+            --audit reports/prediction-results-reconciliation-audit.json
+
+      - name: Upload replayed reconciliation
+        uses: actions/upload-artifact@v6
+        with:
+          name: replayed-results-reconciliation-${{ inputs.source_run_id }}
+          path: |
+            reports/prediction-results-reconciliation.csv
+            reports/prediction-results-reconciliation-audit.json
+          if-no-files-found: error
+          retention-days: 30
