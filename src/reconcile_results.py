@@ -27,6 +27,9 @@ def _text(value: object) -> str:
 
 def _normalise_course(value: object) -> str:
     raw = _text(value).replace("’", "'").replace("‘", "'").replace("ʼ", "'")
+    # Providers sometimes append the all-weather surface as a suffix, while
+    # other feeds publish the course name alone. It is not part of the venue.
+    raw = re.sub(r"\s*\(\s*AW\s*\)\s*$", "", raw, flags=re.IGNORECASE)
     text = unicodedata.normalize("NFKD", raw).encode("ascii", "ignore").decode()
     text = text.casefold().replace("&", " and ")
     return re.sub(r"[^a-z0-9]+", "", text)
