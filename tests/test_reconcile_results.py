@@ -85,3 +85,31 @@ def test_all_weather_suffix_normalization_is_case_and_space_insensitive():
     )
     assert rows[0]["reconciliation_status"] == "MATCHED"
     assert audit["matched"] == 1
+
+
+
+def test_audits_result_only_non_runners_and_additional_runners():
+    predictions = [card("Misty")]
+    results = [
+        result("Misty"),
+        dict(result("Absent NR"), runner_status="NON_RUNNER", source_run_status="non_runner",
+             source_finish_code="NR", finish_position=""),
+        dict(result("Absent Runner"), runner_status="RUNNER", source_run_status="ran",
+             source_finish_code="", finish_position="7"),
+    ]
+    rows, audit = reconcile(predictions, results)
+    assert rows[0]["reconciliation_status"] == "MATCHED"
+    assert audit["matched"] == 1
+    assert audit["result_only_rows"] == 2
+    assert audit["result_only_non_runners"] == 1
+    assert audit["result_only_runners"] == 1
+    assert audit["result_only_other_status"] == 0
+
+
+def test_unknown_result_only_status_is_kept_separate():
+    rows, audit = reconcile(
+        [card("Misty")],
+        [result("Misty"), dict(result("Unknown"), runner_status="", source_run_status="")],
+    )
+    assert audit["result_only_rows"] == 1
+    assert audit["result_only_other_status"] == 1
