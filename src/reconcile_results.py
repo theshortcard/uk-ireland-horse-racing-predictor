@@ -150,6 +150,7 @@ def reconcile(
 
     race_mapping, ambiguous_races = _build_race_mapping(predictions, results)
     output: list[dict[str, str]] = []
+    matched_result_ids: set[int] = set()
     seen_prediction_keys: set[tuple[tuple[tuple[str, str, str], str], str]] = set()
     for prediction in predictions:
         row = dict(prediction)
@@ -181,6 +182,7 @@ def reconcile(
             row[f"result_{field}"] = _text(result_row.get(field)) if result_row else ""
         if result_row:
             counts["matched"] += 1
+            matched_result_ids.add(id(result_row))
         else:
             counts[status.casefold()] += 1
         output.append(row)
@@ -191,6 +193,21 @@ def reconcile(
     counts["unmatched_result_rows"] = max(0, len(results) - counts["matched"])
     counts["race_time_matches"] = len(race_mapping)
     counts["ambiguous_race_times"] = len(ambiguous_races)
+
+    # Classify result-feed runners absent from the prediction snapshot. These
+    # are diagnostic categories only; provider status remains unverified.
+    result_only = [row for row in results if id(row) not in matched_result_ids]
+    counts["result_only_rows"] = len(result_only)
+    for row in result_only:
+        runner_status = _text(row.get("runner_status")).upper()
+        source_status = _text(row.get("source_run_status")).casefold()
+        finish_code = _text(row.get("source_finish_code")).upper()
+        if runner_status == "NON_RUNNER" or source_status in {"non_runner", "non-runner", "nonrunner"} or finish_code == "NR":
+            counts["result_only_non_runners"] += 1
+        elif runner_status == "RUNNER" or source_status in {"ran", "runner"}:
+            counts["result_only_runners"] += 1
+        else:
+            counts["result_only_other_status"] += 1
     return output, dict(counts)
 
 
