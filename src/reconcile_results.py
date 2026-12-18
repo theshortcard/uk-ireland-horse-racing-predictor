@@ -134,7 +134,13 @@ def reconcile(
     predictions: list[dict[str, str]], results: list[dict[str, str]]
 ) -> tuple[list[dict[str, str]], dict[str, int]]:
     """Attach only unambiguous exact-runner matches within safely paired races."""
-    counts: Counter = Counter({"matched": 0})
+    counts: Counter = Counter({
+        "matched": 0,
+        "result_only_rows": 0,
+        "result_only_non_runners": 0,
+        "result_only_runners": 0,
+        "result_only_other_status": 0,
+    })
     result_races: dict[tuple[tuple[str, str, str], str], list[dict[str, str]]] = defaultdict(list)
     for row in results:
         result_races[_race_time_key(row)].append(row)
