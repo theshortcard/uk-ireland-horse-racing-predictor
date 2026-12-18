@@ -68,3 +68,20 @@ def test_ambiguous_nearby_race_times_are_not_joined():
     rows, audit = reconcile(predictions, results)
     assert rows[0]["reconciliation_status"] == "AMBIGUOUS_RACE_TIME"
     assert audit["matched"] == 0
+
+def test_matches_all_weather_course_suffix_to_plain_course_name():
+    rows, audit = reconcile(
+        [card("Misty", "Southwell (AW)", "14:00")],
+        [result("Misty", "Southwell", "14:01:05")],
+    )
+    assert rows[0]["reconciliation_status"] == "MATCHED"
+    assert audit["race_time_matches"] == 1
+
+
+def test_all_weather_suffix_normalization_is_case_and_space_insensitive():
+    rows, audit = reconcile(
+        [card("Misty", "Kempton ( aw )", "14:00")],
+        [result("Misty", "KEMPTON", "14:00")],
+    )
+    assert rows[0]["reconciliation_status"] == "MATCHED"
+    assert audit["matched"] == 1
