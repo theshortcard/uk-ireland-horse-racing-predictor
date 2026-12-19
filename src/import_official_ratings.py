@@ -78,7 +78,7 @@ def main() -> int:
     records = normalize_rows(rows, source=args.source, retrieved_at=args.retrieved_at)
     destination = Path(args.output)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text(json.dumps(records, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+    destination.write_text(json.dumps(records, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"Validated {len(records)} official-rating record(s); no network requests made.")
     return 0
 
