@@ -59,3 +59,8 @@ def test_rejects_naive_retrieval_timestamp():
 def test_rejects_blank_source():
     with pytest.raises(ValueError, match="source"):
         normalize_rows([row()], source=" ", retrieved_at="2026-12-05T08:30:00Z")
+
+
+def test_rejects_empty_csv():
+    with pytest.raises(ValueError, match="no rating records"):
+        normalize_rows([], source="test", retrieved_at="2026-12-05T08:30:00Z")
