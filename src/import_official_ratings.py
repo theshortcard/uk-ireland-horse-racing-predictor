@@ -21,6 +21,8 @@ def normalize_rows(rows: list[dict[str, str]], *, source: str, retrieved_at: str
     """Validate CSV rows and attach one explicit source/retrieval timestamp."""
     if not source.strip():
         raise ValueError("source must be supplied")
+    if not rows:
+        raise ValueError("input CSV contains no rating records")
     try:
         retrieved = datetime.fromisoformat(retrieved_at.replace("Z", "+00:00"))
     except (TypeError, ValueError) as exc:
